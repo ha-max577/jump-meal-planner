@@ -36,7 +36,7 @@ App.views.today = (function () {
         })),
         App.ui.field('最高気温（℃）', el('div', { class: 'row', style: 'flex-wrap:nowrap' },
           el('input', {
-            type: 'number', step: 1, value: day.temp ?? '', placeholder: '--',
+            type: 'number', step: 1, value: day.temp == null ? '' : day.temp, placeholder: '--',
             onchange: e => { st.setDay(dk, { temp: App.util.num(e.target.value) }); rerender(); },
           }),
           el('button', { title: '現在地の予報を取得', onclick: () => fetchWeather(dk) }, '📍')

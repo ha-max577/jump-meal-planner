@@ -22,7 +22,7 @@ App.views.record = (function () {
       el('div', { class: 'grid2' }, App.BODY_METRICS.map(m => {
         inputs[m.id] = el('input', {
           type: 'number', step: m.step, inputmode: 'decimal',
-          value: existing[m.id] ?? '',
+          value: existing[m.id] == null ? '' : existing[m.id],
           placeholder: latest[m.id] !== undefined ? '前回 ' + latest[m.id] : '',
         });
         return field(m.label + '（' + m.unit + '）', inputs[m.id]);
@@ -92,7 +92,7 @@ App.views.record = (function () {
             App.BODY_METRICS.map(m => el('th', null, m.label)), el('th', null, ''))),
           el('tbody', null, list.map(r => el('tr', null,
             el('td', null, el('button', { class: 'link', onclick: () => { formDate = r.date; App.render(); window.scrollTo(0, 0); } }, r.date.slice(5).replace('-', '/'))),
-            App.BODY_METRICS.map(m => el('td', null, r[m.id] ?? '-')),
+            App.BODY_METRICS.map(m => el('td', null, r[m.id] == null ? '-' : r[m.id])),
             el('td', null, el('button', {
               class: 'link danger', onclick: () => {
                 if (confirm(r.date + ' の記録を削除しますか？')) { st.deleteBody(r.date); App.render(); }

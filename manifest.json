@@ -1,6 +1,6 @@
 {
-  "name": "跳躍ごはん",
-  "short_name": "跳躍ごはん",
+  "name": "Meal",
+  "short_name": "Meal",
   "description": "跳躍選手のための献立相談アプリ",
   "start_url": "./index.html",
   "scope": "./",

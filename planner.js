@@ -39,7 +39,7 @@ App.planner = (function () {
   function snapshot(r, qty) {
     return {
       src: r.shop ? 'o' : 'r', id: r.id, name: r.name, c: r.c, n: r.n.slice(), qty: qty || 1,
-      cost: r.cost ?? r.price ?? 0, t: r.t || 0, veg: Math.round(vegPoints(r) * 10) / 10, shop: r.shop || null,
+      cost: r.cost != null ? r.cost : (r.price != null ? r.price : 0), t: r.t || 0, veg: Math.round(vegPoints(r) * 10) / 10, shop: r.shop || null,
     };
   }
 
@@ -338,7 +338,7 @@ App.planner = (function () {
         items.push(pick);
       }
       if (!ok || !items.length) continue;
-      const sc = r => scoreOf.get(r.id) ?? dishScore(r, ctx);
+      const sc = r => scoreOf.has(r.id) ? scoreOf.get(r.id) : dishScore(r, ctx);
       const fitOf = list => fit(list, ctx, list.map(sc)).f;
       // ご飯などの主食は量の違うものに入れ替えてカロリーを合わせる
       const si = items.findIndex(r => r.c === '主食');

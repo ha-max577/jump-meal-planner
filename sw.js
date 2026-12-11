@@ -1,5 +1,5 @@
 // サービスワーカー：オンライン時は最新のファイルを取得し、オフライン時は保存しておいたファイルで動かす
-const CACHE = 'jump-meal-v1';
+const CACHE = 'jump-meal-v2';
 const FILES = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/store.js', './js/nutrition.js',

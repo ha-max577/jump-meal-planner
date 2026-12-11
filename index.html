@@ -4,19 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1f6feb">
-  <title>跳躍ごはん</title>
+  <title>Meal</title>
+  <script>
+    // 読み込みエラーを画面に表示（スマホでの原因調査用）
+    window.addEventListener('error', function (e) {
+      var v = document.getElementById('view');
+      var msg = (e.message || '読み込みエラー') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '') +
+        (e.target && e.target.src ? ' ファイルが読み込めません: ' + e.target.src.split('/').slice(-2).join('/') : '');
+      if (v) { var d = document.createElement('div'); d.style.cssText = 'background:#fee;color:#900;padding:8px;margin:8px 0;border-radius:8px;font-size:13px'; d.textContent = 'エラー：' + msg; v.appendChild(d); }
+    }, true);
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="跳躍ごはん">
+  <meta name="apple-mobile-web-app-title" content="Meal">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="topbar">
-    <h1 id="page-title">跳躍ごはん</h1>
+    <h1 id="page-title">Meal</h1>
   </header>
 
   <main id="view"></main>
