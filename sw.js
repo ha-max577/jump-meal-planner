@@ -1,13 +1,13 @@
 // サービスワーカー：オンライン時は最新のファイルを取得し、オフライン時は保存しておいたファイルで動かす
-const CACHE = 'jump-meal-v2';
+const CACHE = 'jump-meal-v3';
 const FILES = [
-  './', './index.html', './manifest.json', './css/style.css',
-  './js/data.js', './js/store.js', './js/nutrition.js',
-  './js/recipes.js', './js/recipes2.js', './js/recipes3.js', './js/recipes4.js',
-  './js/outside.js', './js/outside2.js', './js/ui.js', './js/planner.js', './js/app.js',
-  './js/views/today.js', './js/views/record.js', './js/views/settings.js', './js/views/placeholder.js',
-  './js/views/recipes.js', './js/views/consult.js', './js/views/shop.js',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
+  './', './index.html', './manifest.json', './style.css',
+  './data.js', './store.js', './nutrition.js',
+  './recipes.js', './recipes2.js', './recipes3.js', './recipes4.js',
+  './outside.js', './outside2.js', './ui.js', './planner.js', './app.js',
+  './view-today.js', './view-record.js', './view-settings.js', './view-placeholder.js',
+  './view-recipes.js', './view-consult.js', './view-shop.js',
+  './icon-192.png', './icon-512.png', './apple-touch-icon.png',
 ];
 
 self.addEventListener('install', e => {
