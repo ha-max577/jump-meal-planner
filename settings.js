@@ -1,0 +1,126 @@
+// 設定画面
+App.views = App.views || {};
+App.views.settings = (function () {
+  const { el, chips, seg, card, field } = App.ui;
+
+  function render(root) {
+    const st = App.store;
+    const s = st.state.settings;
+    const save = () => { st.save(); App.render(); };
+
+    // プロフィール
+    root.appendChild(card('プロフィール',
+      field('性別', seg([{ v: 'male', label: '男性' }, { v: 'female', label: '女性' }], s.sex, v => { s.sex = v; save(); })),
+      el('div', { class: 'grid2' },
+        field('生年月日', el('input', { type: 'date', value: s.birth, onchange: e => { s.birth = e.target.value; save(); } })),
+        field('身長（cm）', el('input', { type: 'number', step: 0.1, value: s.height, onchange: e => { s.height = e.target.value; save(); } }))
+      ),
+      el('div', { class: 'small muted' }, '体重などは「体組成」タブで入力します。')
+    ));
+
+    // 時期と体重方針
+    root.appendChild(card('時期と体重の方針',
+      field('今の時期', chips(App.PHASES, [s.phase], ids => { s.phase = ids[0]; save(); })),
+      el('h3', null, '時期ごとの方針'),
+      App.PHASES.map(ph => el('div', { class: 'row', style: 'margin-bottom:6px' },
+        el('span', { style: 'width:56px' }, ph.label),
+        el('div', { class: 'grow' }, seg(App.POLICIES.map(p => ({ v: p.id, label: p.label })), s.phasePolicy[ph.id],
+          v => { s.phasePolicy[ph.id] = v; save(); }))
+      )),
+      el('h3', null, '方針ごとのカロリー調整（kcal/日）'),
+      el('div', { class: 'row', style: 'flex-wrap:nowrap' }, App.POLICIES.map(p =>
+        el('div', { class: 'grow' }, field(p.label, el('input', {
+          type: 'number', step: 50, value: s.adjKcal[p.id],
+          onchange: e => { s.adjKcal[p.id] = App.util.num(e.target.value) || 0; save(); },
+        })))
+      ))
+    ));
+
+    // 基礎代謝
+    root.appendChild(card('基礎代謝の計算方法',
+      seg([{ v: 'jiss', label: 'JISS式（推奨）' }, { v: 'scale', label: '体組成計の値' }], s.bmrSource, v => { s.bmrSource = v; save(); }),
+      el('div', { class: 'small muted', style: 'margin-top:6px' },
+        'JISS式＝除脂肪体重×28.5。体組成計の基礎代謝は一般の人向けの推定式のことが多く、アスリートでは低めに出がちです。')
+    ));
+
+    // 週間スケジュール
+    root.appendChild(card('いつもの練習スケジュール',
+      el('div', { class: 'small muted' }, '「ホーム」の初期値になります。当日の変更は「ホーム」で。'),
+      [1, 2, 3, 4, 5, 6, 0].map(wd => {
+        const w = s.weekly[wd];
+        const isOff = w.types.length === 1 && w.types[0] === 'off';
+        return el('div', { class: 'weekday' },
+          el('div', { class: 'row', style: 'margin-bottom:6px' },
+            el('span', { class: 'wd' }, App.WEEKDAYS[wd]),
+            el('input', {
+              type: 'time', value: w.start, disabled: isOff,
+              onchange: e => { w.start = e.target.value; save(); },
+            })
+          ),
+          chips(App.PRACTICE_TYPES, w.types, ids => {
+            w.types = ids;
+            if (ids.length === 1 && ids[0] === 'off') w.start = '';
+            save();
+          }, { multi: true, exclusive: 'off', fallback: 'off' })
+        );
+      })
+    ));
+
+    // 野菜
+    const vegInput = el('input', { type: 'text', placeholder: '野菜の名前を追加' });
+    root.appendChild(card('野菜',
+      el('div', { class: 'small muted' }, 'タップで「食べられる」⇔「苦手」を切り替え'),
+      el('h3', null, '食べられる（' + s.vegOk.length + '）'),
+      el('div', { class: 'chips' }, s.vegOk.map(v =>
+        el('span', { class: 'chip ok', onclick: () => { s.vegOk = s.vegOk.filter(x => x !== v); s.vegNg.push(v); save(); } }, v))),
+      el('h3', null, '苦手（' + s.vegNg.length + '）'),
+      el('div', { class: 'chips' }, s.vegNg.map(v =>
+        el('span', { class: 'chip ng', onclick: () => { s.vegNg = s.vegNg.filter(x => x !== v); s.vegOk.push(v); save(); } }, v))),
+      el('div', { class: 'row', style: 'margin-top:10px; flex-wrap:nowrap' },
+        vegInput,
+        el('button', {
+          onclick: () => {
+            const v = vegInput.value.trim();
+            if (!v) return;
+            if (s.vegOk.includes(v) || s.vegNg.includes(v)) { alert('登録済みです'); return; }
+            s.vegNg.push(v); save();
+          },
+        }, '苦手に追加')
+      ),
+      el('h3', null, '野菜チャレンジ度'),
+      seg(App.VEG_CHALLENGE.map(c => ({ v: c.v, label: c.label })), s.vegChallenge, v => { s.vegChallenge = v; save(); }),
+      el('div', { class: 'small muted', style: 'margin-top:4px' }, App.VEG_CHALLENGE.find(c => c.v === s.vegChallenge).desc)
+    ));
+
+    // データ
+    const fileInput = el('input', {
+      type: 'file', accept: 'application/json,.json', style: 'display:none',
+      onchange: e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        f.text().then(t => {
+          if (!confirm('今のデータをバックアップの内容で置き換えます。よろしいですか？')) return;
+          st.importJSON(t); App.render(); alert('読み込みました');
+        }).catch(err => alert('読み込みに失敗しました：' + err.message));
+      },
+    });
+    root.appendChild(card('データ',
+      el('div', { class: 'small muted', style: 'margin-bottom:8px' },
+        'データはこの端末（ブラウザ）の中だけに保存されています。機種変更やPC⇔スマホの移行はバックアップで。'),
+      el('div', { class: 'row' },
+        el('button', { onclick: () => App.ui.download('jump-meal-backup-' + App.util.today() + '.json', st.exportJSON()) }, 'バックアップを保存'),
+        el('button', { onclick: () => fileInput.click() }, 'バックアップから復元'),
+        fileInput
+      ),
+      el('div', { style: 'margin-top:12px' },
+        el('button', {
+          class: 'danger', onclick: () => {
+            if (confirm('すべてのデータを削除して初期状態に戻します。よろしいですか？')) { st.reset(); App.render(); }
+          },
+        }, 'すべて初期化')
+      )
+    ));
+  }
+
+  return { render, title: '設定' };
+})();
