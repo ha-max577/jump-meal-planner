@@ -73,8 +73,15 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 16px; }
   border-radius: 12px; transition: background .2s, color .2s;
 }
 .tabbar a .ico { font-size: 20px; line-height: 1.2; }
-/* 選んでいるタブを薄い水色で囲む */
-.tabbar a.active { color: var(--accent); font-weight: 700; background: var(--tab-on); box-shadow: inset 0 0 0 1px var(--tab-on-line); }
+/* 選んでいるタブを囲む水色の四角（指の動きに合わせて動く） */
+.tabbar { position: fixed; }
+.tabbar a { position: relative; z-index: 1; }
+.tabbar a.active { color: var(--accent); font-weight: 700; }
+.tab-ind {
+  position: absolute; left: 0; top: 4px; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 0;
+  background: var(--tab-on); box-shadow: inset 0 0 0 1px var(--tab-on-line); border-radius: 12px;
+  pointer-events: none; will-change: transform;
+}
 
 /* スワイプで移動したときのスライド */
 #view.slide-l { animation: slideL .22s ease-out; }
