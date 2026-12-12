@@ -1,6 +1,6 @@
 // ルーティング
 (function () {
-  App.VERSION = '2026-12-13c'; // 更新したら変える（設定画面に表示）
+  App.VERSION = '2026-12-13d'; // 更新したら変える（設定画面に表示）
   const TABS = ['today', 'consult', 'record', 'shop', 'settings', 'recipes', 'add'];
   const TAB_OF = { recipes: 'consult', add: 'consult' }; // タブバーで光らせるタブ
   App.my.init(); // マイレシピをレシピ一覧に合流
@@ -55,9 +55,10 @@
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - st > 600) return;
     const cur = TAB_OF[current()] || current();
     const i = ORDER.indexOf(cur);
-    const next = dx < 0 ? i + 1 : i - 1;
+    // 指を右に動かす → 右隣のタブへ（下のタブの選択も指と同じ向きに動く）
+    const next = dx > 0 ? i + 1 : i - 1;
     if (next < 0 || next >= ORDER.length) return;
-    App._slide = dx < 0 ? 'slide-l' : 'slide-r';
+    App._slide = dx > 0 ? 'slide-r' : 'slide-l'; // 画面も指と同じ向きに流れる
     location.hash = '#' + ORDER[next];
   }, { passive: true });
 
