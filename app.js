@@ -1,6 +1,6 @@
 // ルーティング
 (function () {
-  App.VERSION = '2026-12-13d'; // 更新したら変える（設定画面に表示）
+  App.VERSION = '2026-12-13e'; // 更新したら変える（設定画面に表示）
   const TABS = ['today', 'consult', 'record', 'shop', 'settings', 'recipes', 'add'];
   const TAB_OF = { recipes: 'consult', add: 'consult' }; // タブバーで光らせるタブ
   App.my.init(); // マイレシピをレシピ一覧に合流
@@ -38,29 +38,76 @@
   });
   App.render();
 
-  // ===== 左右スワイプでタブを移動 =====
+  // ===== 左右スワイプでタブを移動（画面が指にリアルタイムでついてくる） =====
+  // 指を右に動かす → 右隣のタブへ。画面は指と同じ向きに動く
   const ORDER = ['today', 'consult', 'record', 'shop', 'settings'];
-  let sx = 0, sy = 0, st = 0, tracking = false;
+  const view = document.getElementById('view');
+  let sx = 0, sy = 0, lastX = 0, lastT = 0, vx = 0, lock = null, active = false, animating = false;
   const ignore = el => el.closest('input, textarea, select, .tbl-wrap, .chart, .no-swipe');
+  const targetIndex = dx => {
+    const i = ORDER.indexOf(TAB_OF[current()] || current());
+    const n = dx > 0 ? i + 1 : i - 1;
+    return n >= 0 && n < ORDER.length ? n : -1;
+  };
+  const setPos = (x, withAnim) => {
+    view.style.transition = withAnim ? 'transform .22s ease-out, opacity .22s ease-out' : 'none';
+    view.style.transform = x ? 'translateX(' + x + 'px)' : '';
+    view.style.opacity = x ? String(Math.max(0.4, 1 - Math.abs(x) / window.innerWidth * 0.6)) : '';
+  };
+  const afterTransition = fn => {
+    let done = false;
+    const go = () => { if (done) return; done = true; view.removeEventListener('transitionend', go); fn(); };
+    view.addEventListener('transitionend', go);
+    setTimeout(go, 300); // transitionend が来ない場合の保険
+  };
+
   document.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1 || ignore(e.target)) { tracking = false; return; }
-    tracking = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+    if (animating || e.touches.length !== 1 || ignore(e.target)) { active = false; return; }
+    active = true; lock = null;
+    sx = lastX = e.touches[0].clientX; sy = e.touches[0].clientY; lastT = Date.now(); vx = 0;
   }, { passive: true });
-  document.addEventListener('touchend', e => {
-    if (!tracking) return;
-    tracking = false;
-    const t = e.changedTouches[0];
+
+  document.addEventListener('touchmove', e => {
+    if (!active) return;
+    const t = e.touches[0];
     const dx = t.clientX - sx, dy = t.clientY - sy;
-    // 横に60px以上・縦の動きより十分大きい・素早い操作だけをスワイプとみなす
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - st > 600) return;
-    const cur = TAB_OF[current()] || current();
-    const i = ORDER.indexOf(cur);
-    // 指を右に動かす → 右隣のタブへ（下のタブの選択も指と同じ向きに動く）
-    const next = dx > 0 ? i + 1 : i - 1;
-    if (next < 0 || next >= ORDER.length) return;
-    App._slide = dx > 0 ? 'slide-r' : 'slide-l'; // 画面も指と同じ向きに流れる
-    location.hash = '#' + ORDER[next];
-  }, { passive: true });
+    if (!lock) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+    }
+    if (lock !== 'h') return;
+    e.preventDefault(); // 横に動かしている間は縦スクロールを止める
+    const now = Date.now();
+    vx = (t.clientX - lastX) / Math.max(1, now - lastT);
+    lastX = t.clientX; lastT = now;
+    // 先にタブが無い方向は重く（引っ張る感じ）
+    setPos(targetIndex(dx) < 0 ? dx * 0.25 : dx, false);
+  }, { passive: false });
+
+  const end = e => {
+    if (!active) return;
+    active = false;
+    if (lock !== 'h') { setPos(0, false); return; }
+    const dx = (e.changedTouches[0] || {}).clientX - sx || 0;
+    const n = targetIndex(dx);
+    const w = window.innerWidth;
+    // 画面幅の1/4以上動かした、または50px以上を素早くはじいた
+    const go = n >= 0 && (Math.abs(dx) > w * 0.25 || (Math.abs(dx) > 50 && Math.abs(vx) > 0.5 && Math.sign(vx) === Math.sign(dx)));
+    if (!go) { setPos(0, true); return; }
+    const dir = Math.sign(dx);
+    animating = true;
+    setPos(dir * w, true); // 指の向きに流れ出る
+    afterTransition(() => {
+      App._slide = null;
+      location.hash = '#' + ORDER[n]; // 画面を切り替え（hashchange で描画）
+      setPos(-dir * w * 0.6, false);  // 反対側から
+      void view.offsetWidth;
+      setPos(0, true);                // 同じ向きに流れ込む
+      afterTransition(() => { view.style.transition = ''; animating = false; });
+    });
+  };
+  document.addEventListener('touchend', end, { passive: true });
+  document.addEventListener('touchcancel', end, { passive: true });
 
   // スマホでホーム画面に追加・オフライン利用するための登録（https のときだけ）
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
