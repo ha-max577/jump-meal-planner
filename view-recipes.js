@@ -130,7 +130,8 @@ App.views.recipes = (function () {
       ),
       el('div', { class: 'chips', style: 'margin-top:6px' },
         U.tags(r).map(t => el('span', { class: 'tag' }, t)),
-        veg.ng.length ? el('span', { class: 'tag ng' }, '苦手：' + veg.ng.join('・') + (r.style ? '（' + U.styleLabel[r.style] + '）' : '')) : null
+        veg.ng.length ? el('span', { class: 'tag ng' }, '苦手：' + veg.ng.join('・') + (r.style ? '（' + U.styleLabel[r.style] + '）' : '')) : null,
+        (h => h.length ? el('span', { class: 'tag ng' }, '苦手：' + h.join('・') + '（献立には出ません）') : null)(App.dislikeHits(r, s.dislikes))
       ),
       open && isHome ? detail(r, s) : null
     );
@@ -150,7 +151,7 @@ App.views.recipes = (function () {
         el('ol', { class: 'steps' }, r.steps.map(x => el('li', null, x))),
       ] : null,
       el('div', { class: 'small muted', style: 'margin-top:6px' },
-        '道具：' + (r.tools.length ? r.tools.map(t => ({ pan: 'フライパン・鍋', micro: '電子レンジ', rice: '炊飯器' })[t]).join('、') : 'なし')),
+        '道具：' + (r.tools.length ? App.toolLabels(r.tools) : 'なし')),
       r.url ? el('div', { class: 'small', style: 'margin-top:6px' }, el('a', { href: r.url, target: '_blank', rel: 'noopener' }, '📱 元の投稿を開く')) : null,
       el('div', { class: 'row', style: 'margin-top:8px' },
         el('button', { onclick: e => {

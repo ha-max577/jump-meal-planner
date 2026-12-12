@@ -212,6 +212,8 @@ App.planner = (function () {
 
   function allowed(r, ctx) {
     if (isExcluded(r, ctx.excl)) return false;
+    // 野菜以外の苦手なものを使う料理は出さない
+    if (App.dislikeHits(r, ctx.settings.dislikes).length) return false;
     // 補食の主食はおにぎり・パンなど手軽なものだけ
     if (ctx.isSnack && r.c === '主食' && !(r.tags || []).some(t => ['補食向き', '持ち運び', '朝食', '練習前'].includes(t))) return false;
     if (!r.shop) {
@@ -222,6 +224,9 @@ App.planner = (function () {
         if (s.vegChallenge === 2 && r.style === 'plain') return false;
       }
       if (ctx.quick && r.t > 15) return false;
+      // 持っていない調理器具が必要な料理は出さない
+      const have = s.tools || ['pan', 'micro', 'rice'];
+      if ((r.tools || []).some(t => !have.includes(t))) return false;
     }
     return true;
   }
@@ -280,7 +285,8 @@ App.planner = (function () {
     f -= Math.max(0, tc - n[3]) / Math.max(tc, 20) * 1.5;
     f += scores.reduce((a, b) => a + b, 0) * 0.7;
     const cost = items.reduce((a, r) => a + (r.shop ? 0 : (r.cost || 0)), 0);
-    if (cost > 600) f -= (cost - 600) / 100;
+    const budget = ctx.settings.budget || 600;
+    if (cost > budget) f -= (cost - budget) / 100;
     const ids = new Set(items.map(r => r.id));
     if (ids.size < items.length) f -= 20;
     const cnt = c => items.filter(r => r.c === c).length;

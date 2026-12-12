@@ -50,7 +50,7 @@ App.views.consult = (function () {
       return;
     }
 
-    const practice = S.T.day.types.map(id => App.PRACTICE_TYPES.find(t => t.id === id).label).join('・');
+    const practice = S.T.day.types.map(id => App.PRACTICE_TYPES.find(t => t.id === id).label).join('・') || '練習：未設定';
     root.appendChild(card('今日の進み具合',
       el('div', { class: 'small muted', style: 'margin-bottom:8px' },
         practice + (S.T.day.start ? '（' + S.T.day.start + '〜）' : '') + '・疲労感' + S.T.day.fatigue +
@@ -162,14 +162,16 @@ App.views.consult = (function () {
   function buildPrompt(dk, slot, S, inApp) {
     const s = App.store.state.settings;
     const T = S.T, day = T.day;
-    const types = day.types.map(id => App.PRACTICE_TYPES.find(t => t.id === id).label).join('・');
+    const types = day.types.map(id => App.PRACTICE_TYPES.find(t => t.id === id).label).join('・') || '未設定';
     const eaten = S.slots.filter(x => x.logged).map(x => x.label + '：' + x.logged.items.map(i => i.name + (i.qty !== 1 ? '×' + i.qty : '')).join('、'));
     if (S.extra) eaten.push('間食：' + S.extra.items.map(i => i.name).join('、'));
     const mode = { any: '自炊・外食どちらでも', home: '自炊', out: '外食・コンビニ' }[ui.mode];
     const req = [ui.text, ui.excl.length ? ui.excl.join('・') + 'は使わない' : '', ui.light ? '軽め' : '', ui.hearty ? 'がっつり' : '', ui.quick ? '時短' : '']
       .filter(Boolean).join('／');
     const L = [];
-    L.push('あなたはスポーツ栄養に詳しい管理栄養士です。陸上競技の三段跳の選手（自分）の「' + slot.label + '」の献立を相談させてください。');
+    const ev = App.event();
+    const focus = ev ? ev.focus : '骨・腱のケア（カルシウム、ビタミンD、ビタミンC＋コラーゲン）';
+    L.push('あなたはスポーツ栄養に詳しい管理栄養士です。陸上競技' + (ev ? 'の' + ev.label : '') + 'の選手（自分）の「' + slot.label + '」の献立を相談させてください。');
     L.push('');
     L.push('【この食事の目安】' + slot.target[0] + 'kcal／たんぱく質' + slot.target[1] + 'g・脂質' + slot.target[2] + 'g・炭水化物' + slot.target[3] + 'g');
     L.push('【1日の目標】' + T.kcal + 'kcal（' + T.phase.label + '・' + T.policy.label + '）');
@@ -177,21 +179,26 @@ App.views.consult = (function () {
       (day.temp != null ? '／最高気温 ' + day.temp + '℃' : ''));
     L.push('【今日ここまでに食べたもの】' + (eaten.length ? eaten.join('／') : 'まだなし') +
       (S.vegDeficit > 0.5 ? '（野菜が少なめなので補いたい）' : ''));
-    L.push('【食事の形】' + mode + '。自炊の場合はフライパン・鍋・電子レンジ・炊飯器のみ。1食600円程度まで。');
-    L.push('【食べられる野菜】' + s.vegOk.join('、'));
-    L.push('【苦手な野菜】' + s.vegNg.join('、') + '（' + App.VEG_CHALLENGE.find(c => c.v === s.vegChallenge).desc + '）');
+    L.push('【食事の形】' + mode + '。自炊の場合の調理器具は' + App.toolLabels(s.tools) + 'のみ。1食' + s.budget + '円程度まで。');
+    if (s.vegNg.length) {
+      L.push('【食べられる野菜】' + s.vegOk.join('、'));
+      L.push('【苦手な野菜】' + s.vegNg.join('、') + '（' + App.VEG_CHALLENGE.find(c => c.v === s.vegChallenge).desc + '）');
+    } else {
+      L.push('【苦手な野菜】なし（どの野菜も食べられる）');
+    }
+    if ((s.dislikes || []).length) L.push('【苦手なもの（使わない）】' + s.dislikes.join('、'));
     L.push('【要望】' + (req || '特になし'));
     if (inApp) {
       L.push('');
       L.push('献立を3案考えてください。各案の料理ごとに、量・作り方（外食なら店の種類と買う物）・栄養の目安・野菜の量（g）を入れてください。');
       L.push('自炊の料理は、材料（1人前・一般的な材料名と数値の量）と作り方の手順も入れてください。材料名は「豚こま切れ肉」「キャベツ」「醤油」「ご飯」のように書いてください。');
-      L.push('合計がこの食事の目安に近くなるようにし、三段跳の着地衝撃に備えた骨・腱のケア（カルシウム、ビタミンD、ビタミンC＋コラーゲン）も意識してください。');
+      L.push('合計がこの食事の目安に近くなるようにし、' + focus + 'も意識してください。');
       return L.join('\n');
     }
     L.push('');
     L.push('お願い：');
     L.push('・献立を2〜3案、それぞれ料理の組み合わせ・おおよその量・簡単な作り方（または買う物）・選んだ理由を書いてください。');
-    L.push('・三段跳の着地衝撃に備えた骨・腱のケア（カルシウム、ビタミンD、ビタミンC＋コラーゲン）も意識してください。');
+    L.push('・' + focus + 'も意識してください。');
     L.push('・最後に、各案の料理を次の形式で1行ずつ書いてください（アプリに貼り付けて記録します）。');
     L.push('【記録用】');
     L.push('料理名 | kcal | たんぱく質g | 脂質g | 炭水化物g');
@@ -199,7 +206,7 @@ App.views.consult = (function () {
   }
 
   // ---- アプリ内でAI（Gemini）に相談 ----
-  const AI_SYSTEM = 'あなたはスポーツ栄養に詳しい管理栄養士です。陸上競技・跳躍種目の選手の食事を、実際に作れて・買える現実的な内容で提案します。' +
+  const AI_SYSTEM = 'あなたはスポーツ栄養に詳しい管理栄養士です。陸上競技の選手の食事を、実際に作れて・買える現実的な内容で提案します。' +
     '数値は日本食品標準成分表や一般的な商品の栄養表示をもとにした目安で、整数または小数1桁で答えます。日本語で答えます。';
   const AI_SCHEMA = {
     type: 'object',

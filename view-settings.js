@@ -18,6 +18,20 @@ App.views.settings = (function () {
       el('div', { class: 'small muted' }, '体重などは「体組成」タブで入力します。')
     ));
 
+    // 種目・調理器具・予算
+    root.appendChild(card('種目と自炊の条件',
+      el('h3', { style: 'margin-top:0' }, '種目'),
+      chips(App.EVENTS, s.event ? [s.event] : [], ids => { s.event = ids[0]; save(); }),
+      el('div', { class: 'small muted', style: 'margin-top:4px' }, s.event ? App.event().label + '：' + App.event().focus + 'を意識した献立にします。' : '選ぶと、ホームのポイントやAIの献立が種目に合わせたものになります。'),
+      el('h3', null, '使える調理器具（複数選択・いつでも変更できます）'),
+      chips(App.TOOLS, s.tools, ids => { s.tools = ids; save(); }, { multi: true, fallback: 'pan' }),
+      el('div', { class: 'small muted', style: 'margin-top:4px' },
+        'タップで追加・解除できます（青＝使える）。今は：' + App.toolLabels(s.tools) + '。使えない器具が必要な料理は、献立の候補に出しません。引っ越しや器具が増えたときは、ここを変えてください。'),
+      el('h3', null, '自炊1食の予算（円）'),
+      el('input', { type: 'number', step: 50, inputmode: 'numeric', value: s.budget, style: 'max-width:160px',
+        onchange: e => { const v = App.util.num(e.target.value); if (v && v > 0) { s.budget = Math.round(v); save(); } else { e.target.value = s.budget; } } })
+    ));
+
     // 時期と体重方針
     root.appendChild(card('時期と体重の方針',
       field('今の時期', chips(App.PHASES, [s.phase], ids => { s.phase = ids[0]; save(); })),
@@ -64,29 +78,58 @@ App.views.settings = (function () {
     ));
 
     // 野菜
-    const vegInput = el('input', { type: 'text', placeholder: '野菜の名前を追加' });
-    root.appendChild(card('野菜',
-      el('div', { class: 'small muted' }, 'タップで「食べられる」⇔「苦手」を切り替え'),
-      el('h3', null, '食べられる（' + s.vegOk.length + '）'),
-      el('div', { class: 'chips' }, s.vegOk.map(v =>
-        el('span', { class: 'chip ok', onclick: () => { s.vegOk = s.vegOk.filter(x => x !== v); s.vegNg.push(v); save(); } }, v))),
-      el('h3', null, '苦手（' + s.vegNg.length + '）'),
-      el('div', { class: 'chips' }, s.vegNg.map(v =>
-        el('span', { class: 'chip ng', onclick: () => { s.vegNg = s.vegNg.filter(x => x !== v); s.vegOk.push(v); save(); } }, v))),
-      el('div', { class: 'row', style: 'margin-top:10px; flex-wrap:nowrap' },
+    const vegInput = el('input', { type: 'text', placeholder: '一覧にないもの（例：セロリ、ホタテ、生クリーム）' });
+    // 野菜：一覧から苦手なものをタップで選ぶ（初期状態はすべて食べられる）
+    const allVeg = App.VEG_ALL.concat(s.vegOk.concat(s.vegNg).filter(v => !App.VEG_ALL.includes(v)));
+    const toggleVeg = v => {
+      if (s.vegNg.includes(v)) { s.vegNg = s.vegNg.filter(x => x !== v); if (!s.vegOk.includes(v)) s.vegOk.push(v); }
+      else { s.vegOk = s.vegOk.filter(x => x !== v); s.vegNg.push(v); }
+      save();
+    };
+    // 野菜以外の苦手なもの
+    if (!Array.isArray(s.dislikes)) s.dislikes = [];
+    const toggleOther = label => {
+      s.dislikes = s.dislikes.includes(label) ? s.dislikes.filter(x => x !== label) : s.dislikes.concat(label);
+      save();
+    };
+    const knownLabels = App.DISLIKE_ITEMS.map(x => x.label);
+    const custom = s.dislikes.filter(x => !knownLabels.includes(x));
+    const chipOf = (label, on, fn) => el('span', { class: 'chip' + (on ? ' ng' : ''), onclick: fn }, (on ? '✕ ' : '') + label);
+    const total = s.vegNg.length + s.dislikes.length;
+    const addOther = () => {
+      const v = vegInput.value.trim();
+      if (!v) return;
+      if (s.vegNg.includes(v) || s.dislikes.includes(v)) { alert('登録済みです'); return; }
+      if (allVeg.includes(v)) { s.vegOk = s.vegOk.filter(x => x !== v); s.vegNg.push(v); }
+      else s.dislikes.push(v);
+      save();
+    };
+    root.appendChild(card('苦手なもの',
+      el('div', { class: 'small muted' }, '苦手なものをタップして選んでください（オレンジ＝苦手）。もう一度タップすると戻ります。'),
+      el('div', { class: 'small', style: 'margin:6px 0' }, total ? '苦手：' + total + '項目' : '苦手なもの：なし'),
+      el('h3', null, '野菜・きのこ'),
+      el('div', { class: 'small muted', style: 'margin-bottom:4px' }, '下の「野菜チャレンジ度」に合わせて、刻んで混ぜ込むなど食べやすい形で使うことがあります。'),
+      el('div', { class: 'chips' }, allVeg.map(v => chipOf(v, s.vegNg.includes(v), () => toggleVeg(v)))),
+      App.DISLIKE_GROUPS.map(g => [
+        el('h3', null, g.group),
+        el('div', { class: 'chips' }, g.items.map(it => chipOf(it.label, s.dislikes.includes(it.label), () => toggleOther(it.label)))),
+      ]),
+      custom.length ? [el('h3', null, '自分で追加したもの'), el('div', { class: 'chips' }, custom.map(x => chipOf(x, true, () => toggleOther(x))))] : null,
+      el('div', { class: 'small muted', style: 'margin-top:10px' }, '野菜以外の苦手なものは、それを使う料理を献立に出しません。'),
+      el('div', { class: 'row', style: 'margin-top:8px; flex-wrap:nowrap' },
         vegInput,
-        el('button', {
-          onclick: () => {
-            const v = vegInput.value.trim();
-            if (!v) return;
-            if (s.vegOk.includes(v) || s.vegNg.includes(v)) { alert('登録済みです'); return; }
-            s.vegNg.push(v); save();
-          },
-        }, '苦手に追加')
+        el('button', { onclick: addOther }, '苦手に追加')
       ),
-      el('h3', null, '野菜チャレンジ度'),
-      seg(App.VEG_CHALLENGE.map(c => ({ v: c.v, label: c.label })), s.vegChallenge, v => { s.vegChallenge = v; save(); }),
-      el('div', { class: 'small muted', style: 'margin-top:4px' }, App.VEG_CHALLENGE.find(c => c.v === s.vegChallenge).desc)
+      total ? el('div', { style: 'margin-top:8px' },
+        el('button', { class: 'link small', onclick: () => {
+          if (!confirm('苦手なものの選択をすべて外しますか？')) return;
+          s.vegOk = allVeg.slice(); s.vegNg = []; s.dislikes = []; save();
+        } }, '選択をすべて外す')) : null,
+      s.vegNg.length ? [
+        el('h3', null, '野菜チャレンジ度（苦手な野菜をどこまで使うか）'),
+        seg(App.VEG_CHALLENGE.map(c => ({ v: c.v, label: c.label })), s.vegChallenge, v => { s.vegChallenge = v; save(); }),
+        el('div', { class: 'small muted', style: 'margin-top:4px' }, App.VEG_CHALLENGE.find(c => c.v === s.vegChallenge).desc),
+      ] : null
     ));
 
     root.appendChild(aiCard(s, save));

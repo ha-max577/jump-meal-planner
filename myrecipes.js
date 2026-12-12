@@ -12,7 +12,7 @@ App.my = (function () {
       genre: { type: 'string', enum: GENRES, description: '和・洋・中・他' },
       time_min: { type: 'integer', description: '調理時間（分）' },
       cost_yen: { type: 'integer', description: '1人前の材料費の目安（円）' },
-      tools: { type: 'array', items: { type: 'string', enum: ['pan', 'micro', 'rice'] }, description: 'pan=フライパン・鍋, micro=電子レンジ, rice=炊飯器' },
+      tools: { type: 'array', items: { type: 'string', enum: ['pan', 'micro', 'rice', 'oven', 'grill'] }, description: 'pan=フライパン・鍋, micro=電子レンジ, rice=炊飯器, oven=オーブン・トースター, grill=魚焼きグリル' },
       tags: { type: 'array', items: { type: 'string' }, description: '例：がっつり、さっぱり、時短、作り置き、温かい、冷たい、消化良い、ピリ辛、こってり、骨・腱、疲労回復、減量向き、朝食、練習前、練習後' },
       protein_source: { type: 'string', description: '主なたんぱく源：豚／鶏／牛／魚／卵／大豆／なし' },
       veg_style: { type: 'string', enum: ['plain', 'hidden', 'strong'], description: '野菜の入れ方：plain=そのまま、hidden=刻んで混ぜ込み、strong=濃い味で食べやすく' },
@@ -35,9 +35,12 @@ App.my = (function () {
     required: ['name', 'course', 'genre', 'ingredients', 'steps', 'kcal', 'protein_g', 'fat_g', 'carbs_g'],
   };
 
-  const RULES = '量は陸上の跳躍選手（体重70kg前後）の1人前。調理器具はフライパン・鍋・電子レンジ・炊飯器のみ。' +
-    '材料名は「豚こま切れ肉」「キャベツ」「玉ねぎ」「醤油」「ご飯」のような一般的な名前にし、量は数値と単位に分けて書く。' +
-    '栄養は日本食品標準成分表をもとにした1人前の目安。';
+  const rules = () => {
+    const s = App.store.state.settings;
+    return '量は陸上競技の選手がしっかり食べる1人前。調理器具は' + App.toolLabels(s.tools) + 'のみ。材料費は1人前' + s.budget + '円程度まで。' +
+      '材料名は「豚こま切れ肉」「キャベツ」「玉ねぎ」「醤油」「ご飯」のような一般的な名前にし、量は数値と単位に分けて書く。' +
+      '栄養は日本食品標準成分表をもとにした1人前の目安。';
+  };
 
   function state() {
     const st = App.store.state;
@@ -64,7 +67,7 @@ App.my = (function () {
       g: GENRES.includes(o.genre) ? o.genre : '他',
       c: COURSES.includes(o.course) ? o.course : '主菜',
       t: Math.max(0, Math.round(+o.time_min || 0)),
-      tools: (o.tools || []).filter(t => ['pan', 'micro', 'rice'].includes(t)),
+      tools: (o.tools || []).filter(t => App.TOOLS.some(x => x.id === t)),
       cost: Math.max(0, Math.round(+o.cost_yen || 0)),
       tags: (o.tags || []).map(String).slice(0, 8),
       pr: o.protein_source && o.protein_source !== 'なし' ? String(o.protein_source) : undefined,
@@ -99,13 +102,13 @@ App.my = (function () {
   }
 
   // ---------- AIに頼む ----------
-  const SYSTEM = 'あなたはスポーツ栄養に詳しい料理研究家です。陸上競技・跳躍種目の選手が自分で作れる、現実的なレシピを日本語で書きます。' + RULES;
+  const system = () => 'あなたはスポーツ栄養に詳しい料理研究家です。陸上競技の選手が自分で作れる、現実的なレシピを日本語で書きます。' + rules();
 
   async function structure(url, text) {
     const prompt = '次は、SNS（InstagramやTikTokなど）で見つけたレシピの説明文です。この料理を1人前のレシピとして整理してください。' +
       '説明文に書かれていない量や栄養は、一般的な作り方から推定してください。\n' +
       (url ? '元の投稿：' + url + '\n' : '') + '---\n' + text + '\n---';
-    const r = await App.ai.generateJson(SYSTEM, [{ role: 'user', parts: [{ text: prompt }] }], RECIPE_SCHEMA);
+    const r = await App.ai.generateJson(system(), [{ role: 'user', parts: [{ text: prompt }] }], RECIPE_SCHEMA);
     return fromAi(r.data, 'SNS', url);
   }
 
@@ -115,12 +118,15 @@ App.my = (function () {
     const prompt = 'まだ無い新しいレシピを' + count + '品考えてください。' +
       (course && course !== 'all' ? '区分は「' + course + '」にしてください。' : '主菜・一品・副菜・汁物・補食をバランスよく。') +
       (theme ? 'テーマ・要望：' + theme + '。' : '最近SNSで人気のような、手軽でおいしそうなものを中心に。') +
-      '\n食べられる野菜：' + s.vegOk.join('、') + '\n苦手な野菜：' + s.vegNg.join('、') +
-      '（苦手な野菜を使う場合は刻んで混ぜ込むか濃い味にする）' +
+      (s.vegNg.length
+        ? '\n食べられる野菜：' + s.vegOk.join('、') + '\n苦手な野菜：' + s.vegNg.join('、') + '（苦手な野菜を使う場合は刻んで混ぜ込むか濃い味にする）'
+        : '\n苦手な野菜：なし') +
+      ((s.dislikes || []).length ? '\n苦手なもの（使わない）：' + s.dislikes.join('、') : '') +
       '\n次の料理はすでにあるので、それ以外にしてください：' + names;
     const schema = { type: 'object', properties: { recipes: { type: 'array', items: RECIPE_SCHEMA } }, required: ['recipes'] };
-    const r = await App.ai.generateJson(SYSTEM, [{ role: 'user', parts: [{ text: prompt }] }], schema);
-    return (r.data.recipes || []).filter(x => x && x.name && !findByName(x.name)).map(x => fromAi(x, 'AI作成'));
+    const r = await App.ai.generateJson(system(), [{ role: 'user', parts: [{ text: prompt }] }], schema);
+    return (r.data.recipes || []).filter(x => x && x.name && !findByName(x.name)).map(x => fromAi(x, 'AI作成'))
+      .filter(r2 => !App.dislikeHits(r2, s.dislikes).length);
   }
 
   // ---------- 手入力 ----------

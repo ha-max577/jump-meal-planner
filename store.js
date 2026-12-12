@@ -13,17 +13,17 @@ App.store = (function () {
         phasePolicy: { build: 'gain', pre: 'keep', comp: 'cut', trans: 'keep' },
         adjKcal: { gain: 400, keep: 0, cut: -300 },
         bmrSource: 'jiss', // jiss | scale
+        event: '',                       // 種目（App.EVENTS の id）
+        tools: ['pan', 'micro', 'rice'], // 使える調理器具
+        budget: 600,                     // 自炊1食の予算（円）
+        // 練習スケジュール（新しく使う人は全曜日「未設定」から）
         weekly: {
-          0: { types: ['off'], start: '' },
-          1: { types: ['jump'], start: '16:00' },
-          2: { types: ['sprint'], start: '16:00' },
-          3: { types: ['weight'], start: '09:30' },
-          4: { types: ['off'], start: '' },
-          5: { types: ['jump'], start: '16:00' },
-          6: { types: ['technique'], start: '09:30' },
+          0: { types: [], start: '' }, 1: { types: [], start: '' }, 2: { types: [], start: '' }, 3: { types: [], start: '' },
+          4: { types: [], start: '' }, 5: { types: [], start: '' }, 6: { types: [], start: '' },
         },
-        vegOk: App.VEG_OK_DEFAULT.slice(),
-        vegNg: App.VEG_NG_DEFAULT.slice(),
+        vegOk: App.VEG_ALL.slice(), // 初期状態はすべて食べられる
+        vegNg: [],
+        dislikes: [], // 野菜以外の苦手なもの（App.DISLIKE_ITEMS の label、または自分で追加した言葉）
         vegChallenge: 2,
         aiModel: '',
       },
@@ -45,7 +45,10 @@ App.store = (function () {
     try {
       const raw = localStorage.getItem(KEY);
       if (!raw) return defaults();
-      return merge(defaults(), JSON.parse(raw));
+      const saved = JSON.parse(raw);
+      // 種目の設定ができる前から使っている人（このアプリの最初の利用者）は三段跳
+      if (saved && saved.settings && saved.settings.event === undefined) saved.settings.event = 'triple';
+      return merge(defaults(), saved);
     } catch (e) {
       console.error(e);
       return defaults();
@@ -91,6 +94,7 @@ App.store = (function () {
     importJSON(text) {
       const obj = JSON.parse(text);
       if (!obj || typeof obj !== 'object' || !obj.settings) throw new Error('形式が違います');
+      if (obj.settings.event === undefined) obj.settings.event = 'triple'; // 種目設定より前のバックアップ
       this.state = merge(defaults(), obj);
       this.save();
     },

@@ -1,6 +1,6 @@
 // ルーティング
 (function () {
-  App.VERSION = '2026-12-13f'; // 更新したら変える（設定画面に表示）
+  App.VERSION = '2026-12-13i'; // 更新したら変える（設定画面に表示）
   const TABS = ['today', 'consult', 'record', 'shop', 'settings', 'recipes', 'add'];
   const TAB_OF = { recipes: 'consult', add: 'consult' }; // タブバーで光らせるタブ
   const ORDER = ['today', 'consult', 'record', 'shop', 'settings'];

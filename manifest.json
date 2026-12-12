@@ -1,7 +1,7 @@
 {
   "name": "Meal",
   "short_name": "Meal",
-  "description": "跳躍選手のための献立相談アプリ",
+  "description": "陸上競技選手のための献立相談アプリ",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

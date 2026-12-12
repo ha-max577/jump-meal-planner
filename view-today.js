@@ -28,6 +28,8 @@ App.views.today = (function () {
       el('h3', { style: 'margin-top:0' }, '練習内容（複数選択可）'),
       chips(App.PRACTICE_TYPES, day.types, ids => { st.setDay(dk, { types: ids }); rerender(); },
         { multi: true, exclusive: 'off', fallback: 'off' }),
+      day.types.length ? null : el('div', { class: 'small', style: 'color:var(--ng); margin-top:4px' },
+        '練習内容が未設定のため、オフとして計算しています。上から選ぶか、', el('a', { href: '#settings' }, '設定でいつもの練習スケジュール'), 'を入れてください。'),
       el('div', { class: 'grid2', style: 'margin-top:10px' },
         App.ui.field('練習開始', App.util.timeInput(day.start, day.types.length === 1 && day.types[0] === 'off',
           t => { st.setDay(dk, { start: t }); rerender(); })),

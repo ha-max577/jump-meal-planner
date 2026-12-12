@@ -135,7 +135,9 @@ App.nutrition = (function () {
     const t = day.types || [];
     const pts = [];
     if (t.some(x => ['jump', 'sprint', 'meet'].includes(x))) {
-      pts.push('着地の衝撃に備えて、骨・腱のケアを意識。カルシウム（乳製品・小魚）、ビタミンD（鮭・きのこ）、ビタミンC＋コラーゲン（鶏手羽・豚足・ゼラチン＋果物）。');
+      const ev = App.event();
+      pts.push((ev ? ev.label + '：' + ev.focus + 'を意識。' : '踏切・着地の衝撃に備えて、骨・腱のケアを意識。') +
+        '食材の例：カルシウム（乳製品・小魚）、ビタミンD（鮭・きのこ）、ビタミンC＋コラーゲン（鶏手羽・ゼラチン＋果物）。');
     }
     if (t.includes('weight')) pts.push('ウエイトの日は筋肉の合成を優先。毎食たんぱく質20〜30g、練習後はなるべく早く糖質＋たんぱく質。');
     if (t.includes('endurance')) pts.push('持久系の日はグリコーゲンを多く使うので、主食をしっかり。');
@@ -151,7 +153,7 @@ App.nutrition = (function () {
     }
     if (policyId === 'cut') pts.push('減量中：主食を極端に減らさず、脂質（揚げ物・脂身）を減らして調整。');
     if (policyId === 'gain') pts.push('増量中：1回の量を増やしにくければ補食を1回増やす。');
-    if (s.vegChallenge >= 2) pts.push('苦手な野菜は、ハンバーグ・カレー・餃子などに刻んで混ぜ込むと食べやすい。');
+    if (s.vegNg.length && s.vegChallenge >= 2) pts.push('苦手な野菜は、ハンバーグ・カレー・餃子などに刻んで混ぜ込むと食べやすい。');
     return pts;
   }
 
