@@ -88,16 +88,22 @@ App.views.recipes = (function () {
       chips([{ id: 'all', label: 'すべて' }].concat(U.COURSES.map(c => ({ id: c, label: c }))), [ui.course], ids => { ui.course = ids[0]; App.render(); }),
       ui.mode === 'home' ? [
         el('h3', null, 'ジャンル'),
-        chips([{ id: 'all', label: 'すべて' }, { id: '和', label: '和' }, { id: '洋', label: '洋' }, { id: '中', label: '中' }], [ui.genre], ids => { ui.genre = ids[0]; App.render(); }),
+        chips([{ id: 'all', label: 'すべて' }, { id: '和', label: '和' }, { id: '洋', label: '洋' }, { id: '中', label: '中' }, { id: '他', label: 'その他' }], [ui.genre], ids => { ui.genre = ids[0]; App.render(); }),
+        el('div', { style: 'margin-top:8px' },
+          chips([{ id: 'mine', label: '⭐ マイレシピだけ（' + App.RECIPES.filter(r => r.mine).length + '）' }], ui.mineOnly ? ['mine'] : [], () => { ui.mineOnly = !ui.mineOnly; App.render(); })),
       ] : null
     );
+    root.appendChild(el('a', { href: '#add', class: 'addbtn' }, '＋ レシピを追加（SNS・手入力・AI）'));
     root.appendChild(filters);
 
     const items = list.filter(r =>
       (ui.course === 'all' || r.c === ui.course) &&
       (ui.mode !== 'home' || ui.genre === 'all' || r.g === ui.genre) &&
+      (ui.mode !== 'home' || !ui.mineOnly || r.mine) &&
       U.match(r, ui.q)
     );
+    // マイレシピは新しいものを先頭に
+    if (ui.mode === 'home') items.sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (b.mine ? String(b.createdAt).localeCompare(String(a.createdAt)) : 0));
 
     root.appendChild(el('div', { class: 'small muted', style: 'margin:0 4px 6px' }, items.length + '件'));
     if (!items.length) root.appendChild(el('div', { class: 'empty' }, '該当なし'));
@@ -116,7 +122,7 @@ App.views.recipes = (function () {
     return el('section', { class: 'card recipe' + (open ? ' open' : ''), onclick: () => { ui.open = open ? null : r.id; App.render(); } },
       el('div', { class: 'row between', style: 'flex-wrap:nowrap; align-items:flex-start' },
         el('div', { class: 'grow' },
-          el('div', { class: 'rname' }, r.name),
+          el('div', { class: 'rname' }, r.mine ? el('span', { class: 'mine' }, '⭐' + (r.source || 'マイ')) : null, r.name),
           el('div', { class: 'small muted' }, meta)
         ),
         el('div', { class: 'rkcal' }, r.n[0], el('span', { class: 'small muted' }, 'kcal'),
@@ -145,11 +151,17 @@ App.views.recipes = (function () {
       ] : null,
       el('div', { class: 'small muted', style: 'margin-top:6px' },
         '道具：' + (r.tools.length ? r.tools.map(t => ({ pan: 'フライパン・鍋', micro: '電子レンジ', rice: '炊飯器' })[t]).join('、') : 'なし')),
-      el('button', { style: 'margin-top:8px', onclick: e => {
-        e.stopPropagation();
-        App.shop.addPlanned(r.id);
-        e.target.textContent = '✅ 買い物リストに追加しました';
-      } }, '🛒 買い物リストに追加')
+      r.url ? el('div', { class: 'small', style: 'margin-top:6px' }, el('a', { href: r.url, target: '_blank', rel: 'noopener' }, '📱 元の投稿を開く')) : null,
+      el('div', { class: 'row', style: 'margin-top:8px' },
+        el('button', { onclick: e => {
+          e.stopPropagation();
+          App.shop.addPlanned(r.id);
+          e.target.textContent = '✅ 買い物リストに追加しました';
+        } }, '🛒 買い物リストに追加'),
+        r.mine && App.views.recipes.isListView ? el('button', { class: 'danger', onclick: e => {
+          e.stopPropagation();
+          if (confirm('「' + r.name + '」をマイレシピから削除しますか？')) { App.my.remove(r.id); App.render(); }
+        } }, '削除') : null)
     );
   }
 
@@ -160,5 +172,6 @@ App.views.recipes = (function () {
   }
 
   App.recipeUtil.detail = detail;
-  return { render, title: 'レシピ一覧' };
+  // 削除ボタンはレシピ一覧の画面でだけ出す
+  return { render: root => { App.views.recipes.isListView = true; try { render(root); } finally { App.views.recipes.isListView = false; } }, title: 'レシピ一覧' };
 })();

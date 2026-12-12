@@ -1,8 +1,9 @@
 // ルーティング
 (function () {
-  App.VERSION = '2026-12-13a'; // 更新したら変える（設定画面に表示）
-  const TABS = ['today', 'consult', 'record', 'shop', 'settings', 'recipes'];
-  const TAB_OF = { recipes: 'consult' }; // タブバーで光らせるタブ
+  App.VERSION = '2026-12-13b'; // 更新したら変える（設定画面に表示）
+  const TABS = ['today', 'consult', 'record', 'shop', 'settings', 'recipes', 'add'];
+  const TAB_OF = { recipes: 'consult', add: 'consult' }; // タブバーで光らせるタブ
+  App.my.init(); // マイレシピをレシピ一覧に合流
 
   function current() {
     const h = location.hash.replace('#', '');
@@ -15,6 +16,7 @@
     const view = App.views[tab];
     const root = document.getElementById('view');
     const scroll = window.scrollY;
+    App.my.init(); // バックアップ復元などで増えたマイレシピも合流
     root.innerHTML = '';
     try {
       view.render(root);

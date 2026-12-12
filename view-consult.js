@@ -184,6 +184,7 @@ App.views.consult = (function () {
     if (inApp) {
       L.push('');
       L.push('献立を3案考えてください。各案の料理ごとに、量・作り方（外食なら店の種類と買う物）・栄養の目安・野菜の量（g）を入れてください。');
+      L.push('自炊の料理は、材料（1人前・一般的な材料名と数値の量）と作り方の手順も入れてください。材料名は「豚こま切れ肉」「キャベツ」「醤油」「ご飯」のように書いてください。');
       L.push('合計がこの食事の目安に近くなるようにし、三段跳の着地衝撃に備えた骨・腱のケア（カルシウム、ビタミンD、ビタミンC＋コラーゲン）も意識してください。');
       return L.join('\n');
     }
@@ -217,17 +218,14 @@ App.views.consult = (function () {
               type: 'array',
               items: {
                 type: 'object',
-                properties: {
-                  name: { type: 'string', description: '料理名' },
+                properties: Object.assign({}, App.my.RECIPE_SCHEMA.properties, {
                   amount: { type: 'string', description: '量（例：ご飯250g、1人前）' },
-                  how: { type: 'string', description: '簡単な作り方、または買う物' },
-                  kcal: { type: 'integer' },
-                  protein_g: { type: 'number' },
-                  fat_g: { type: 'number' },
-                  carbs_g: { type: 'number' },
+                  how: { type: 'string', description: '簡単な作り方、または買う物（1〜2文）' },
+                  kind: { type: 'string', enum: ['自炊', '外食'], description: '自分で作るか、外食・コンビニ・惣菜で買うか' },
+                  shop: { type: 'string', description: '外食の場合のお店の種類（例：コンビニ、牛丼チェーン）' },
                   vegetable_g: { type: 'integer', description: '含まれる野菜・きのこ・海藻の量（g）' },
-                },
-                required: ['name', 'amount', 'kcal', 'protein_g', 'fat_g', 'carbs_g'],
+                }),
+                required: ['name', 'amount', 'kind', 'course', 'kcal', 'protein_g', 'fat_g', 'carbs_g'],
               },
             },
           },
@@ -263,6 +261,25 @@ App.views.consult = (function () {
     }));
   }
 
+  // 「これにする」：自炊の料理はマイレシピに保存してから記録（次から候補・買い物リストに出る）
+  function adoptAiPlan(plan) {
+    const logs = aiItemsToLog(plan);
+    let saved = 0;
+    plan.items.forEach((it, i) => {
+      if (it.kind === '外食' || !Array.isArray(it.ingredients) || !it.ingredients.length) return;
+      let r = App.my.findByName(it.name);
+      if (!r) {
+        const steps = (it.steps && it.steps.length) ? it.steps : (it.how ? [it.how] : []);
+        r = App.my.add(App.my.fromAi(Object.assign({}, it, { steps, cost_yen: it.cost_yen || 0 }), 'AI案'));
+        saved++;
+      }
+      const snap = P.snapshot(r, 1);
+      snap.veg = logs[i].veg || snap.veg;
+      logs[i] = snap;
+    });
+    return { logs, saved };
+  }
+
   function aiPlanCard(dk, slot, plan, pi) {
     const items = aiItemsToLog(plan);
     const tot = P.sumN(items);
@@ -273,19 +290,24 @@ App.views.consult = (function () {
         el('div', { class: 'small muted' }, [plan.time_min ? '約' + plan.time_min + '分' : null, plan.cost_yen ? '約' + plan.cost_yen + '円' : null].filter(Boolean).join('・'))),
       el('ul', { class: 'citems' }, plan.items.map((it, ii) => {
         const key = 'ai' + pi + '-' + ii;
+        const ingTxt = Array.isArray(it.ingredients) && it.ingredients.length ? '材料：' + it.ingredients.map(x => x.name + ' ' + x.qty + (x.unit || '')).join('、') : '';
+        const stepTxt = Array.isArray(it.steps) && it.steps.length ? it.steps.map((x, k) => (k + 1) + '. ' + x).join('\n') : (it.how || '');
+        const more = [it.kind === '外食' ? '🏪 ' + (it.shop || '外食・コンビニ') + (it.how ? '：' + it.how : '') : '', ingTxt, it.kind === '外食' ? '' : stepTxt].filter(Boolean).join('\n');
         return el('li', null,
           el('div', { class: 'row', style: 'flex-wrap:nowrap; align-items:flex-start', onclick: () => { ui.open = ui.open === key ? null : key; App.render(); } },
-            el('div', { class: 'grow', style: 'cursor:pointer' }, it.name, el('span', { class: 'small muted' }, it.amount ? '　' + it.amount : ''), it.how ? el('span', { class: 'small muted' }, ' ▾') : null),
+            el('div', { class: 'grow', style: 'cursor:pointer' }, it.name, el('span', { class: 'small muted' }, it.amount ? '　' + it.amount : ''), more ? el('span', { class: 'small muted' }, ' ▾') : null),
             el('span', { class: 'small muted', style: 'white-space:nowrap' }, Math.round(+it.kcal || 0) + 'kcal')),
-          ui.open === key && it.how ? el('div', { class: 'small', style: 'margin-top:4px; white-space:pre-wrap' }, it.how) : null);
+          ui.open === key && more ? el('div', { class: 'small', style: 'margin-top:4px; white-space:pre-wrap' }, more) : null);
       })),
       el('div', { class: 'ctotal' },
         el('span', null, el('b', null, tot[0] + ' kcal'), el('span', { class: 'small ' + (Math.abs(diff) > slot.target[0] * 0.15 ? 'over' : 'muted') }, '（目安' + signed(diff) + '）')),
         el('span', { class: 'small muted' }, 'P' + tot[1] + ' F' + tot[2] + ' C' + tot[3])),
       plan.reason ? el('div', { class: 'small muted', style: 'margin-top:6px' }, plan.reason) : null,
       el('button', { class: 'primary', style: 'width:100%; margin-top:10px', onclick: () => {
-        P.logMeal(dk, slot.id, items);
+        const r = adoptAiPlan(plan);
+        P.logMeal(dk, slot.id, r.logs);
         ui.active = null; App.render(); window.scrollTo(0, 0);
+        if (r.saved) setTimeout(() => alert(r.saved + '品をマイレシピに保存しました。次からは献立の候補にも出てきます。'), 50);
       } }, 'これにする')
     );
   }

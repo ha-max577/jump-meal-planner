@@ -27,6 +27,7 @@ App.store = (function () {
         vegChallenge: 2,
         aiModel: '',
       },
+      myRecipes: [], // マイレシピ（AI案・SNS・手入力・AI作成）
       body: [],   // [{date, weight, muscle, skeletal, fatMass, fatPct, bmr}]
       days: {},   // {'YYYY-MM-DD': {types, start, fatigue, temp, tempMin}}
     };

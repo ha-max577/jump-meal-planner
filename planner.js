@@ -465,5 +465,7 @@ App.planner = (function () {
     return { found, missed };
   }
 
-  return { sumN, itemN, dayStatus, logMeal, unlogMeal, parseRequest, generate, swapItem, searchFoods, parseEaten, snapshot, findById, vegPoints, buildCtx };
+  function resetKeywords() { keywordCache = null; }
+
+  return { resetKeywords, sumN, itemN, dayStatus, logMeal, unlogMeal, parseRequest, generate, swapItem, searchFoods, parseEaten, snapshot, findById, vegPoints, buildCtx };
 })();

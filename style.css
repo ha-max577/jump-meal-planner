@@ -191,6 +191,8 @@ ul.points li { margin-bottom: 6px; }
 }
 .chart-tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--text); }
 textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); resize: vertical; }
+.mine { font-size: 11px; background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 1px 6px; margin-right: 6px; font-weight: 700; }
+.addbtn { display: block; text-align: center; background: var(--accent); color: #fff; border-radius: 10px; padding: 10px; margin-bottom: 12px; text-decoration: none; font-weight: 700; }
 .field-note { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; font-size: 13px; }
 
