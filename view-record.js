@@ -6,13 +6,10 @@ App.views.record = (function () {
   let period = 90;
   let view = 'trend'; // trend: 推移 / year: 年ごとの比較
 
-  // グラフの点をタップしたときに出す、その日の全項目
-  function recordInfo(r) {
-    const lines = [r.date.replace(/-/g, '/') + ' の記録'];
-    for (const m of App.BODY_METRICS) if (r[m.id] != null) lines.push(m.label + '：' + r[m.id] + ' ' + m.unit);
-    const lbm = App.nutrition.leanMass(r);
-    if (lbm) lines.push('除脂肪体重：' + lbm.toFixed(1) + ' kg');
-    return lines;
+  // 吹き出し用の日付 "2026/12/5"
+  function shortDate(key) {
+    const [y, m, d] = key.split('-').map(Number);
+    return y + '/' + m + '/' + d;
   }
   let formDate = null;
 
@@ -36,7 +33,7 @@ App.views.record = (function () {
           placeholder: latest[m.id] !== undefined ? '前回 ' + latest[m.id] : '',
         });
         const f = field(m.label + '（' + m.unit + '）', inputs[m.id]);
-        if (m.id === 'fatPct') f.appendChild(el('div', { class: 'field-note' }, '※体脂肪量と体脂肪率はどちらか一方の入力で大丈夫です（もう一方は体重から自動で計算します）'));
+        if (m.id === 'fatPct') f.appendChild(el('div', { class: 'field-note' }, '※体脂肪量と体脂肪率はどちらか一方で可'));
         return f;
       })),
       el('div', { class: 'row between' },
@@ -84,7 +81,7 @@ App.views.record = (function () {
       const from = period ? App.util.addDays(App.util.today(), -period) : '0000-00-00';
       const pts = st.state.body
         .filter(r => r.date >= from)
-        .map(r => ({ x: App.util.parseDate(r.date).getTime(), y: valOf(r), info: recordInfo(r) }))
+        .map(r => ({ x: App.util.parseDate(r.date).getTime(), y: valOf(r), tip: [shortDate(r.date), def.label + ' ' + valOf(r) + ' ' + def.unit] }))
         .filter(p => p.y !== null && p.y !== undefined);
       chartEl = App.ui.chart({ series: [{ name: def.label, slot: 1, points: pts }], xMode: 'time', unit: def.unit, label: def.label + 'の推移' });
       if (pts.length >= 2) summary = def.label + '：' + pts[0].y + ' → ' + pts[pts.length - 1].y + ' ' + def.unit +
@@ -107,8 +104,7 @@ App.views.record = (function () {
           const avg = round1(vals.reduce((a, b) => a + b, 0) / vals.length);
           return {
             x: mm, y: avg,
-            info: [yy + '年' + mm + '月の' + def.label, '平均 ' + avg + ' ' + def.unit + '（' + vals.length + '回測定）',
-              vals.length > 1 ? '最小 ' + Math.min(...vals) + ' / 最大 ' + Math.max(...vals) + ' ' + def.unit : null].filter(Boolean),
+            tip: [yy + '年' + mm + '月（平均・' + vals.length + '回）', def.label + ' ' + avg + ' ' + def.unit],
           };
         }),
       }));

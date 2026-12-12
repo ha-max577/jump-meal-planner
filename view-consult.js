@@ -9,11 +9,12 @@ App.views.consult = (function () {
     light: false, hearty: false, quick: false,
     seed: 1, avoid: [], cands: null, ctx: null, shown: [], open: null,
     aiOpen: false, aiMsg: '', aiShow: false,
+    aiLoading: false, aiErr: '', aiPlans: null, aiAdvice: '', aiHistory: [],
     logItems: [], logQuery: '', logText: '', logMsg: '',
   };
 
   function resetConsult() {
-    Object.assign(ui, { text: '', addText: '', mode: 'any', terms: [], excl: [], unknown: '', light: false, hearty: false, quick: false, seed: 1, avoid: [], cands: null, ctx: null, shown: [], open: null, aiOpen: false, aiMsg: '', aiShow: false });
+    Object.assign(ui, { text: '', addText: '', mode: 'any', terms: [], excl: [], unknown: '', light: false, hearty: false, quick: false, seed: 1, avoid: [], cands: null, ctx: null, shown: [], open: null, aiOpen: false, aiMsg: '', aiShow: false, aiLoading: false, aiErr: '', aiPlans: null, aiAdvice: '', aiHistory: [] });
   }
 
   function render(root) {
@@ -158,7 +159,7 @@ App.views.consult = (function () {
     { id: 'claude', label: 'Claude', url: 'https://claude.ai/new' },
   ];
 
-  function buildPrompt(dk, slot, S) {
+  function buildPrompt(dk, slot, S, inApp) {
     const s = App.store.state.settings;
     const T = S.T, day = T.day;
     const types = day.types.map(id => App.PRACTICE_TYPES.find(t => t.id === id).label).join('・');
@@ -171,7 +172,7 @@ App.views.consult = (function () {
     L.push('あなたはスポーツ栄養に詳しい管理栄養士です。陸上競技の三段跳の選手（自分）の「' + slot.label + '」の献立を相談させてください。');
     L.push('');
     L.push('【この食事の目安】' + slot.target[0] + 'kcal／たんぱく質' + slot.target[1] + 'g・脂質' + slot.target[2] + 'g・炭水化物' + slot.target[3] + 'g');
-    L.push('【1日の目標】' + T.kcal + 'kcal（' + T.phase.label + '・' + T.policy.label + '）／体重' + T.vals.weight + 'kg');
+    L.push('【1日の目標】' + T.kcal + 'kcal（' + T.phase.label + '・' + T.policy.label + '）');
     L.push('【今日の練習】' + types + (day.start ? '（' + day.start + '開始）' : '') + '／疲労感 ' + day.fatigue + '（1元気〜5かなり疲れた）' +
       (day.temp != null ? '／最高気温 ' + day.temp + '℃' : ''));
     L.push('【今日ここまでに食べたもの】' + (eaten.length ? eaten.join('／') : 'まだなし') +
@@ -180,6 +181,12 @@ App.views.consult = (function () {
     L.push('【食べられる野菜】' + s.vegOk.join('、'));
     L.push('【苦手な野菜】' + s.vegNg.join('、') + '（' + App.VEG_CHALLENGE.find(c => c.v === s.vegChallenge).desc + '）');
     L.push('【要望】' + (req || '特になし'));
+    if (inApp) {
+      L.push('');
+      L.push('献立を3案考えてください。各案の料理ごとに、量・作り方（外食なら店の種類と買う物）・栄養の目安・野菜の量（g）を入れてください。');
+      L.push('合計がこの食事の目安に近くなるようにし、三段跳の着地衝撃に備えた骨・腱のケア（カルシウム、ビタミンD、ビタミンC＋コラーゲン）も意識してください。');
+      return L.join('\n');
+    }
     L.push('');
     L.push('お願い：');
     L.push('・献立を2〜3案、それぞれ料理の組み合わせ・おおよその量・簡単な作り方（または買う物）・選んだ理由を書いてください。');
@@ -190,7 +197,127 @@ App.views.consult = (function () {
     return L.join('\n');
   }
 
+  // ---- アプリ内でAI（Gemini）に相談 ----
+  const AI_SYSTEM = 'あなたはスポーツ栄養に詳しい管理栄養士です。陸上競技・跳躍種目の選手の食事を、実際に作れて・買える現実的な内容で提案します。' +
+    '数値は日本食品標準成分表や一般的な商品の栄養表示をもとにした目安で、整数または小数1桁で答えます。日本語で答えます。';
+  const AI_SCHEMA = {
+    type: 'object',
+    properties: {
+      advice: { type: 'string', description: 'この食事全体についての短いアドバイス（2文以内）' },
+      plans: {
+        type: 'array', minItems: 1, maxItems: 3,
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', description: '案の名前（例：豚の生姜焼き定食）' },
+            reason: { type: 'string', description: 'この案を選んだ理由（1〜2文）' },
+            time_min: { type: 'integer', description: '調理時間の目安（分）。外食・コンビニなら0' },
+            cost_yen: { type: 'integer', description: '費用の目安（円）' },
+            items: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', description: '料理名' },
+                  amount: { type: 'string', description: '量（例：ご飯250g、1人前）' },
+                  how: { type: 'string', description: '簡単な作り方、または買う物' },
+                  kcal: { type: 'integer' },
+                  protein_g: { type: 'number' },
+                  fat_g: { type: 'number' },
+                  carbs_g: { type: 'number' },
+                  vegetable_g: { type: 'integer', description: '含まれる野菜・きのこ・海藻の量（g）' },
+                },
+                required: ['name', 'amount', 'kcal', 'protein_g', 'fat_g', 'carbs_g'],
+              },
+            },
+          },
+          required: ['title', 'items'],
+        },
+      },
+    },
+    required: ['plans'],
+  };
+
+  async function askAi(dk, slot, S, followUp) {
+    ui.aiLoading = true; ui.aiErr = ''; App.render();
+    try {
+      if (!followUp) ui.aiHistory = [{ role: 'user', parts: [{ text: buildPrompt(dk, slot, S, true) }] }];
+      else ui.aiHistory.push({ role: 'user', parts: [{ text: followUp + '\n（上の条件はそのままで、3案を考え直してください）' }] });
+      const r = await App.ai.generateJson(AI_SYSTEM, ui.aiHistory, AI_SCHEMA);
+      ui.aiHistory.push({ role: 'model', parts: [{ text: r.raw }] });
+      ui.aiPlans = (r.data.plans || []).filter(p => p && Array.isArray(p.items) && p.items.length);
+      ui.aiAdvice = r.data.advice || '';
+      if (!ui.aiPlans.length) ui.aiErr = 'AIの回答に献立が含まれていませんでした。もう一度試してください。';
+    } catch (e) {
+      if (followUp) ui.aiHistory.pop();
+      ui.aiErr = e.message;
+    }
+    ui.aiLoading = false; App.render();
+  }
+
+  function aiItemsToLog(plan) {
+    return plan.items.map((it, i) => ({
+      src: 'c', id: 'ai' + Date.now() + '-' + i, name: it.name + (it.amount ? '（' + it.amount + '）' : ''), c: 'AI',
+      n: [Math.round(+it.kcal || 0), Math.round(+it.protein_g || 0), Math.round(+it.fat_g || 0), Math.round(+it.carbs_g || 0)],
+      qty: 1, cost: 0, t: 0, veg: Math.round(((+it.vegetable_g || 0) / 70) * 10) / 10,
+    }));
+  }
+
+  function aiPlanCard(dk, slot, plan, pi) {
+    const items = aiItemsToLog(plan);
+    const tot = P.sumN(items);
+    const diff = tot[0] - slot.target[0];
+    return el('section', { class: 'card cand ai' },
+      el('div', { class: 'row between' },
+        el('h2', { style: 'margin:0' }, '🤖 AI案' + (pi + 1) + '　' + (plan.title || '')),
+        el('div', { class: 'small muted' }, [plan.time_min ? '約' + plan.time_min + '分' : null, plan.cost_yen ? '約' + plan.cost_yen + '円' : null].filter(Boolean).join('・'))),
+      el('ul', { class: 'citems' }, plan.items.map((it, ii) => {
+        const key = 'ai' + pi + '-' + ii;
+        return el('li', null,
+          el('div', { class: 'row', style: 'flex-wrap:nowrap; align-items:flex-start', onclick: () => { ui.open = ui.open === key ? null : key; App.render(); } },
+            el('div', { class: 'grow', style: 'cursor:pointer' }, it.name, el('span', { class: 'small muted' }, it.amount ? '　' + it.amount : ''), it.how ? el('span', { class: 'small muted' }, ' ▾') : null),
+            el('span', { class: 'small muted', style: 'white-space:nowrap' }, Math.round(+it.kcal || 0) + 'kcal')),
+          ui.open === key && it.how ? el('div', { class: 'small', style: 'margin-top:4px; white-space:pre-wrap' }, it.how) : null);
+      })),
+      el('div', { class: 'ctotal' },
+        el('span', null, el('b', null, tot[0] + ' kcal'), el('span', { class: 'small ' + (Math.abs(diff) > slot.target[0] * 0.15 ? 'over' : 'muted') }, '（目安' + signed(diff) + '）')),
+        el('span', { class: 'small muted' }, 'P' + tot[1] + ' F' + tot[2] + ' C' + tot[3])),
+      plan.reason ? el('div', { class: 'small muted', style: 'margin-top:6px' }, plan.reason) : null,
+      el('button', { class: 'primary', style: 'width:100%; margin-top:10px', onclick: () => {
+        P.logMeal(dk, slot.id, items);
+        ui.active = null; App.render(); window.scrollTo(0, 0);
+      } }, 'これにする')
+    );
+  }
+
   function aiCard(dk, slot, S) {
+    if (!App.ai.hasKey()) {
+      return el('section', { class: 'card' },
+        el('h2', null, '🤖 AIに相談'),
+        el('div', { class: 'small muted' }, 'アプリの中でAIに相談するには、設定画面でGoogle GeminiのAPIキー（無料）を登録してください。'),
+        el('a', { href: '#settings', class: 'small' }, '→ 設定でAPIキーを登録'),
+        externalAi(dk, slot, S));
+    }
+    const followIn = el('input', { type: 'text', placeholder: '例：もっと野菜を多く／魚にして／コンビニで買えるもので' });
+    const wrap = el('div', null,
+      el('section', { class: 'card' },
+        el('h2', null, '🤖 AIに相談'),
+        el('div', { class: 'small muted', style: 'margin-bottom:8px' }, '上の要望・自炊／外食の選択・今日の練習や食べた分をもとに、AIが献立を3案考えます。'),
+        el('button', { class: 'primary', style: 'width:100%', disabled: ui.aiLoading, onclick: () => askAi(dk, slot, S) },
+          ui.aiLoading ? '考え中…（10〜30秒ほど）' : (ui.aiPlans ? '🤖 もう一度AIに考えてもらう' : '🤖 AIに献立を考えてもらう')),
+        ui.aiErr ? el('div', { class: 'small', style: 'color:var(--danger); margin-top:6px' }, ui.aiErr) : null,
+        ui.aiAdvice ? el('div', { class: 'small', style: 'margin-top:8px' }, '💡 ' + ui.aiAdvice) : null),
+      ui.aiPlans ? ui.aiPlans.map((p, i) => aiPlanCard(dk, slot, p, i)) : null,
+      ui.aiPlans ? el('section', { class: 'card' },
+        el('h2', null, 'AIへの追加の要望'),
+        el('div', { class: 'row', style: 'flex-wrap:nowrap' }, followIn,
+          el('button', { disabled: ui.aiLoading, onclick: () => { const v = followIn.value.trim(); if (v) askAi(dk, slot, S, v); } }, '送る'))) : null
+    );
+    return wrap;
+  }
+
+  // APIキーがないとき用：無料版のチャットへ質問文を渡す
+  function externalAi(dk, slot, S) {
     const open = site => {
       const text = buildPrompt(dk, slot, S);
       // スマホではコピーを先に（タップ直後でないとコピーが許可されないため）
@@ -204,17 +331,15 @@ App.views.consult = (function () {
       const win = window.open(site.url, '_blank');
       if (!win) ui.aiMsg = (ui.aiMsg || '') + '（' + site.label + 'が開かない場合は、ブラウザで ' + site.url + ' を開いてください）';
     };
-    return el('section', { class: 'card' },
-      el('details', { open: ui.aiOpen, ontoggle: e => { ui.aiOpen = e.target.open; } },
-        el('summary', null, el('b', null, '🤖 AIに相談（無料）')),
-        el('div', { class: 'small muted', style: 'margin:8px 0' },
-          '今日の目標・食べた分・練習・苦手な野菜・上の要望をまとめた質問文をコピーして、AIの無料版を開きます。貼り付けて送信してください。AIの回答の最後の【記録用】の行は、「✏️ 記録」の「AIの回答を貼り付け」で記録できます。'),
-        el('div', { class: 'row' }, AI_SITES.map(site => el('button', { onclick: () => open(site) }, site.label + 'で相談'))),
-        ui.aiMsg ? el('div', { class: 'small', style: 'color:var(--ok); margin-top:6px' }, ui.aiMsg) : null,
-        el('details', { style: 'margin-top:8px', open: ui.aiShow },
-          el('summary', { class: 'small' }, '質問文を見る'),
-          el('textarea', { readonly: true, rows: 10, style: 'margin-top:6px; font-size:12px' }, buildPrompt(dk, slot, S))))
-    );
+    return el('details', { style: 'margin-top:10px', open: ui.aiOpen, ontoggle: e => { ui.aiOpen = e.target.open; } },
+      el('summary', { class: 'small' }, 'キーなしで使う：AIのサイトに質問文を渡す'),
+      el('div', { class: 'small muted', style: 'margin:8px 0' },
+        '質問文をコピーしてAIの無料版を開きます。貼り付けて送信してください。回答の最後の【記録用】の行は、「✏️ 記録」の「AIの回答を貼り付け」で記録できます。'),
+      el('div', { class: 'row' }, AI_SITES.map(site => el('button', { onclick: () => open(site) }, site.label + 'で相談'))),
+      ui.aiMsg ? el('div', { class: 'small', style: 'color:var(--ok); margin-top:6px' }, ui.aiMsg) : null,
+      el('details', { style: 'margin-top:8px', open: ui.aiShow },
+        el('summary', { class: 'small' }, '質問文を見る'),
+        el('textarea', { readonly: true, rows: 10, style: 'margin-top:6px; font-size:12px' }, buildPrompt(dk, slot, S))));
   }
 
   function copyText(text, ok, ng) {

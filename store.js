@@ -25,6 +25,7 @@ App.store = (function () {
         vegOk: App.VEG_OK_DEFAULT.slice(),
         vegNg: App.VEG_NG_DEFAULT.slice(),
         vegChallenge: 2,
+        aiModel: '',
       },
       body: [],   // [{date, weight, muscle, skeletal, fatMass, fatPct, bmr}]
       days: {},   // {'YYYY-MM-DD': {types, start, fatigue, temp, tempMin}}

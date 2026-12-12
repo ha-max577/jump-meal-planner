@@ -89,6 +89,8 @@ App.views.settings = (function () {
       el('div', { class: 'small muted', style: 'margin-top:4px' }, App.VEG_CHALLENGE.find(c => c.v === s.vegChallenge).desc)
     ));
 
+    root.appendChild(aiCard(s, save));
+
     // データ
     const fileInput = el('input', {
       type: 'file', accept: 'application/json,.json', style: 'display:none',
@@ -121,6 +123,47 @@ App.views.settings = (function () {
     root.appendChild(el('div', { class: 'small muted center', style: 'margin:4px 0 16px' },
       'アプリの版：' + App.VERSION + '　',
       el('button', { class: 'link small', onclick: () => location.reload() }, '最新版を読み込む')));
+  }
+
+  // AI（Gemini）の設定
+  const aiUi = { models: null, msg: '', busy: false };
+  function aiCard(s, save) {
+    const has = App.ai.hasKey();
+    const keyIn = el('input', { type: 'password', placeholder: has ? '保存済み（変更する場合は入力）' : 'APIキーを貼り付け', autocomplete: 'off' });
+    const test = async () => {
+      aiUi.busy = true; aiUi.msg = '接続を確認しています…'; App.render();
+      try {
+        aiUi.models = await App.ai.listModels();
+        if (!s.aiModel || !aiUi.models.some(m => m.id === s.aiModel)) s.aiModel = App.ai.pickModel(aiUi.models);
+        App.store.save();
+        aiUi.msg = '✅ 接続できました（使うモデル：' + s.aiModel + '）';
+      } catch (e) { aiUi.msg = '❌ ' + e.message; }
+      aiUi.busy = false; App.render();
+    };
+    return card('AI（Google Gemini・無料枠）',
+      el('div', { class: 'small muted' },
+        '献立タブの「AIに相談」で使います。Googleの無料枠を使うので料金はかかりません（回数に上限あり）。'),
+      el('ol', { class: 'small', style: 'padding-left:18px; margin:6px 0' },
+        el('li', null, 'Googleアカウントで ', el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener' }, 'Google AI Studio'), ' を開く'),
+        el('li', null, '「APIキーを作成」を押して、できたキーをコピー'),
+        el('li', null, '下に貼り付けて「保存して接続テスト」')),
+      el('div', { class: 'notice' },
+        '無料枠では、送った内容がGoogleのサービス改善に使われ、人が読むこともあります。このアプリからは、食事の目安カロリー・練習内容・疲労感・気温・好み・要望だけを送り、体重や体組成・年齢などは送りません。'),
+      el('div', { class: 'row', style: 'flex-wrap:nowrap' }, keyIn,
+        el('button', { class: 'primary', disabled: aiUi.busy, onclick: () => {
+          const k = keyIn.value.trim();
+          if (k) { App.ai.setKey(k); s.aiModel = ''; App.store.save(); }
+          if (!App.ai.hasKey()) { alert('APIキーを入力してください'); return; }
+          test();
+        } }, '保存して接続テスト')),
+      aiUi.msg ? el('div', { class: 'small', style: 'margin-top:6px' }, aiUi.msg) : null,
+      has && aiUi.models && aiUi.models.length ? App.ui.field('使うモデル（ふつうは変更不要）', el('select', {
+        value: s.aiModel, onchange: e => { s.aiModel = e.target.value; save(); },
+      }, aiUi.models.map(m => el('option', { value: m.id }, m.id)))) : null,
+      has ? el('div', { class: 'row', style: 'margin-top:8px' },
+        el('span', { class: 'small muted grow' }, 'キー：保存済み' + (s.aiModel ? '／モデル：' + s.aiModel : '')),
+        el('button', { class: 'danger', onclick: () => { if (confirm('APIキーを削除しますか？')) { App.ai.setKey(''); s.aiModel = ''; aiUi.models = null; aiUi.msg = ''; save(); } } }, 'キーを削除')) : null
+    );
   }
 
   return { render, title: '設定' };

@@ -111,24 +111,42 @@ App.ui = (function () {
     svg += '<circle class="sel" r="8" cx="-100" cy="-100"/>';
     svg += '</svg>';
 
-    const info = el('div', { class: 'chart-info' }, '点をタップすると詳しい数値が出ます');
-    const box = el('div', { class: 'chart', html: svg });
+    // 吹き出し（選んだ点の日付と値だけ）
+    const tip = el('div', { class: 'chart-tip' });
+    const box = el('div', { class: 'chart', html: svg }, tip);
+    let current = null;
+    const hide = () => {
+      tip.style.display = 'none'; current = null;
+      const sel = box.querySelector('.sel'); sel.setAttribute('cx', -100); sel.setAttribute('cy', -100);
+    };
     box.addEventListener('click', e => {
       const t = e.target.closest ? e.target.closest('.hit') : null;
-      if (!t) return;
-      const [si, pi] = t.getAttribute('data-k').split('-').map(Number);
+      if (!t || t.getAttribute('data-k') === current) { hide(); return; }
+      current = t.getAttribute('data-k');
+      const [si, pi] = current.split('-').map(Number);
       const s = series[si], p = s.points[pi];
       const sel = box.querySelector('.sel');
       sel.setAttribute('cx', t.getAttribute('cx'));
       sel.setAttribute('cy', t.getAttribute('cy'));
       sel.setAttribute('class', 'sel s' + s.slot);
-      info.innerHTML = '';
-      (p.info || [p.y + (opt.unit || '')]).forEach((line, i) =>
-        info.appendChild(el('div', { class: i === 0 ? 'ci-head' : 'ci-row' }, line)));
+      tip.innerHTML = '';
+      (p.tip || [String(p.y)]).forEach((line, i) => tip.appendChild(el('div', { class: i === 0 ? 'tt-d' : 'tt-v' }, line)));
+      // 位置：点の上に出す。上に余裕がなければ下に。左右ははみ出さないように
+      const svgEl = box.querySelector('svg');
+      const scale = svgEl.clientWidth / W;
+      const px = Number(t.getAttribute('cx')) * scale, py = Number(t.getAttribute('cy')) * scale;
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth, th = tip.offsetHeight, bw = box.clientWidth;
+      const left = Math.max(2, Math.min(bw - tw - 2, px - tw / 2));
+      const below = py - th - 14 < 0;
+      tip.style.left = left + 'px';
+      tip.style.top = (below ? py + 14 : py - th - 14) + 'px';
+      tip.classList.toggle('below', below);
+      tip.style.setProperty('--ax', (px - left) + 'px');
     });
     const legend = series.length >= 2 ? el('div', { class: 'legend' }, series.map(s =>
       el('span', { class: 'lg' }, el('i', { class: 'sw s' + s.slot }), s.name))) : null;
-    return el('div', null, legend, box, info);
+    return el('div', null, legend, box, el('div', { class: 'small muted center', style: 'margin-top:2px' }, '点をタップすると数値が出ます'));
   }
 
   function download(filename, text) {

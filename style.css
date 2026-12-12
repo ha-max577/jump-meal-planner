@@ -177,9 +177,19 @@ ul.points li { margin-bottom: 6px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .legend .lg { display: inline-flex; align-items: center; gap: 4px; }
 .legend .sw { display: inline-block; width: 12px; height: 4px; border-radius: 2px; }
-.chart-info { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--muted); margin-top: 6px; min-height: 36px; }
-.chart-info .ci-head { color: var(--text); font-weight: 700; }
-.chart-info .ci-row { color: var(--text); }
+.chart { position: relative; }
+.chart-tip {
+  display: none; position: absolute; z-index: 2; pointer-events: none; white-space: nowrap;
+  background: var(--text); color: var(--card); border-radius: 8px; padding: 4px 9px; font-size: 12px; line-height: 1.35;
+  box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+.chart-tip .tt-d { opacity: .8; font-size: 11px; }
+.chart-tip .tt-v { font-weight: 700; font-size: 13px; }
+.chart-tip::after {
+  content: ''; position: absolute; left: var(--ax, 50%); top: 100%; transform: translateX(-50%);
+  border: 6px solid transparent; border-top-color: var(--text);
+}
+.chart-tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--text); }
 textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); resize: vertical; }
 .field-note { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; font-size: 13px; }
