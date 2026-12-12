@@ -61,36 +61,74 @@ App.ui = (function () {
     return el('label', { class: 'field' }, el('span', null, label), input);
   }
 
-  // points: [{x: ms, y}]
-  function lineChart(points, opt) {
-    opt = opt || {};
-    if (!points.length) return el('div', { class: 'empty' }, 'まだ記録がありません');
-    const W = 600, H = 230, pl = 46, pr = 14, pt = 14, pb = 28;
-    const xs = points.map(p => p.x), ys = points.map(p => p.y);
-    let x0 = Math.min(...xs), x1 = Math.max(...xs);
-    if (x0 === x1) { x0 -= 86400000; x1 += 86400000; }
-    let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  // 折れ線グラフ（点をタップすると詳しい数値を表示）
+  // opt: { series: [{ name, slot(1-5), points: [{ x, y, info }] }], xMode: 'time' | 'month', unit }
+  function chart(opt) {
+    const series = opt.series.filter(s => s.points.length);
+    if (!series.length) return el('div', { class: 'empty' }, 'まだ記録がありません');
+    const W = 600, H = 240, pl = 46, pr = 16, pt = 16, pb = 30;
+    const all = series.flatMap(s => s.points);
+    let x0, x1;
+    if (opt.xMode === 'month') { x0 = 1; x1 = 12; }
+    else {
+      x0 = Math.min(...all.map(p => p.x)); x1 = Math.max(...all.map(p => p.x));
+      if (x0 === x1) { x0 -= 86400000; x1 += 86400000; }
+    }
+    let y0 = Math.min(...all.map(p => p.y)), y1 = Math.max(...all.map(p => p.y));
     const pad = (y1 - y0) * 0.15 || Math.max(0.5, Math.abs(y1) * 0.02);
     y0 -= pad; y1 += pad;
     const sx = x => pl + (x - x0) / (x1 - x0) * (W - pl - pr);
     const sy = y => pt + (1 - (y - y0) / (y1 - y0)) * (H - pt - pb);
     const dec = (y1 - y0) < 5 ? 1 : 0;
-    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">';
+    const f1 = n => n.toFixed(1);
+
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (opt.label || 'グラフ') + '">';
     for (let i = 0; i <= 4; i++) {
       const v = y0 + (y1 - y0) * i / 4, y = sy(v);
-      svg += '<line class="grid" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y + '" y2="' + y + '"/>';
-      svg += '<text class="axis" x="' + (pl - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + v.toFixed(dec) + '</text>';
+      svg += '<line class="grid" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + f1(y) + '" y2="' + f1(y) + '"/>';
+      svg += '<text class="axis" x="' + (pl - 6) + '" y="' + f1(y + 4) + '" text-anchor="end">' + v.toFixed(dec) + '</text>';
     }
-    const md = ms => { const d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate(); };
-    svg += '<text class="axis" x="' + pl + '" y="' + (H - 8) + '">' + md(Math.min(...xs)) + '</text>';
-    svg += '<text class="axis" x="' + (W - pr) + '" y="' + (H - 8) + '" text-anchor="end">' + md(Math.max(...xs)) + '</text>';
-    const pts = points.map(p => sx(p.x).toFixed(1) + ',' + sy(p.y).toFixed(1)).join(' ');
-    svg += '<polyline class="lineP" points="' + pts + '"/>';
-    for (const p of points) {
-      svg += '<circle class="dot" cx="' + sx(p.x).toFixed(1) + '" cy="' + sy(p.y).toFixed(1) + '" r="3.5"><title>' + md(p.x) + ' ' + p.y + (opt.unit || '') + '</title></circle>';
+    if (opt.xMode === 'month') {
+      for (let m = 1; m <= 12; m++) {
+        svg += '<text class="axis" x="' + f1(sx(m)) + '" y="' + (H - 8) + '" text-anchor="middle">' + m + '月</text>';
+      }
+    } else {
+      const md = ms => { const d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate(); };
+      svg += '<text class="axis" x="' + pl + '" y="' + (H - 8) + '">' + md(x0) + '</text>';
+      svg += '<text class="axis" x="' + (W - pr) + '" y="' + (H - 8) + '" text-anchor="end">' + md(x1) + '</text>';
     }
+    series.forEach((s, si) => {
+      const pts = s.points.map(p => f1(sx(p.x)) + ',' + f1(sy(p.y))).join(' ');
+      svg += '<polyline class="line s' + s.slot + '" points="' + pts + '"/>';
+      s.points.forEach((p, pi) => {
+        svg += '<circle class="dot s' + s.slot + '" cx="' + f1(sx(p.x)) + '" cy="' + f1(sy(p.y)) + '" r="4.5"/>';
+      });
+    });
+    // タップ用の大きめの当たり判定（見えない）
+    series.forEach((s, si) => s.points.forEach((p, pi) => {
+      svg += '<circle class="hit" data-k="' + si + '-' + pi + '" cx="' + f1(sx(p.x)) + '" cy="' + f1(sy(p.y)) + '" r="16"/>';
+    }));
+    svg += '<circle class="sel" r="8" cx="-100" cy="-100"/>';
     svg += '</svg>';
-    return el('div', { class: 'chart', html: svg });
+
+    const info = el('div', { class: 'chart-info' }, '点をタップすると詳しい数値が出ます');
+    const box = el('div', { class: 'chart', html: svg });
+    box.addEventListener('click', e => {
+      const t = e.target.closest ? e.target.closest('.hit') : null;
+      if (!t) return;
+      const [si, pi] = t.getAttribute('data-k').split('-').map(Number);
+      const s = series[si], p = s.points[pi];
+      const sel = box.querySelector('.sel');
+      sel.setAttribute('cx', t.getAttribute('cx'));
+      sel.setAttribute('cy', t.getAttribute('cy'));
+      sel.setAttribute('class', 'sel s' + s.slot);
+      info.innerHTML = '';
+      (p.info || [p.y + (opt.unit || '')]).forEach((line, i) =>
+        info.appendChild(el('div', { class: i === 0 ? 'ci-head' : 'ci-row' }, line)));
+    });
+    const legend = series.length >= 2 ? el('div', { class: 'legend' }, series.map(s =>
+      el('span', { class: 'lg' }, el('i', { class: 'sw s' + s.slot }), s.name))) : null;
+    return el('div', null, legend, box, info);
   }
 
   function download(filename, text) {
@@ -101,5 +139,5 @@ App.ui = (function () {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
-  return { el, chips, seg, card, field, lineChart, download };
+  return { el, chips, seg, card, field, chart, download };
 })();

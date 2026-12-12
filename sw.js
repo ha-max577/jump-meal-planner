@@ -1,5 +1,5 @@
 // サービスワーカー：オンライン時は最新のファイルを取得し、オフライン時は保存しておいたファイルで動かす
-const CACHE = 'jump-meal-v3';
+const CACHE = 'jump-meal-v5';
 const FILES = [
   './', './index.html', './manifest.json', './style.css',
   './data.js', './store.js', './nutrition.js',
@@ -20,12 +20,13 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-// ネットワーク優先（更新がすぐ反映される）→ 失敗したらキャッシュ
+// ネットワーク優先（スマホ内の古いファイルを使わず毎回サーバーに確認）→ 失敗したらキャッシュ
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(req).then(res => {
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(req, copy));
       return res;

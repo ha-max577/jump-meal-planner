@@ -119,6 +119,31 @@ App.util = {
     const d = this.parseDate(key);
     return (d.getMonth() + 1) + '月' + d.getDate() + '日（' + App.WEEKDAYS[d.getDay()] + '）';
   },
+  // 「1600」「16」「9:30」「９時半」などを "HH:MM" に。空なら ''、読めなければ null
+  normTime(s) {
+    if (s == null) return '';
+    s = String(s).replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/[：時]/g, ':').replace(/半/, '30').replace(/分/, '').trim();
+    if (!s) return '';
+    let h, m;
+    let mt = s.match(/^(\d{1,2}):(\d{1,2})$/);
+    if (mt) { h = +mt[1]; m = +mt[2]; }
+    else if ((mt = s.match(/^(\d{1,2}):?$/))) { h = +mt[1]; m = 0; }
+    else if ((mt = s.match(/^(\d{3,4})$/))) { h = +mt[1].slice(0, -2); m = +mt[1].slice(-2); }
+    else return null;
+    if (h > 23 || m > 59) return null;
+    return this.pad(h) + ':' + this.pad(m);
+  },
+  // キーボードで入力できる時刻欄（数字キーボード）
+  timeInput(value, disabled, onSet) {
+    return App.ui.el('input', {
+      type: 'text', inputmode: 'numeric', placeholder: '例 16:00', value: value || '', disabled,
+      onchange: e => {
+        const t = App.util.normTime(e.target.value);
+        if (t === null) { alert('時刻は「16:00」や「1600」のように入力してください'); e.target.value = value || ''; return; }
+        onSet(t);
+      },
+    });
+  },
   num(v) {
     if (v === '' || v === null || v === undefined) return null;
     const n = Number(v);

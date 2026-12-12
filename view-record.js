@@ -4,6 +4,16 @@ App.views.record = (function () {
   const { el, chips, card, field } = App.ui;
   let metric = 'weight';
   let period = 90;
+  let view = 'trend'; // trend: 推移 / year: 年ごとの比較
+
+  // グラフの点をタップしたときに出す、その日の全項目
+  function recordInfo(r) {
+    const lines = [r.date.replace(/-/g, '/') + ' の記録'];
+    for (const m of App.BODY_METRICS) if (r[m.id] != null) lines.push(m.label + '：' + r[m.id] + ' ' + m.unit);
+    const lbm = App.nutrition.leanMass(r);
+    if (lbm) lines.push('除脂肪体重：' + lbm.toFixed(1) + ' kg');
+    return lines;
+  }
   let formDate = null;
 
   function render(root) {
@@ -25,7 +35,9 @@ App.views.record = (function () {
           value: existing[m.id] == null ? '' : existing[m.id],
           placeholder: latest[m.id] !== undefined ? '前回 ' + latest[m.id] : '',
         });
-        return field(m.label + '（' + m.unit + '）', inputs[m.id]);
+        const f = field(m.label + '（' + m.unit + '）', inputs[m.id]);
+        if (m.id === 'fatPct') f.appendChild(el('div', { class: 'field-note' }, '※体脂肪量と体脂肪率はどちらか一方の入力で大丈夫です（もう一方は体重から自動で計算します）'));
+        return f;
       })),
       el('div', { class: 'row between' },
         el('span', { class: 'small muted' }, existing.date ? 'この日の記録を上書きします' : ''),
@@ -65,22 +77,54 @@ App.views.record = (function () {
     const metricDef = App.BODY_METRICS.find(m => m.id === metric);
     const metricOptions = App.BODY_METRICS.concat([{ id: 'lbm', label: '除脂肪体重', unit: 'kg' }]);
     const def = metricOptions.find(m => m.id === metric) || metricDef;
-    const from = period ? App.util.addDays(App.util.today(), -period) : '0000-00-00';
-    const pts = st.state.body
-      .filter(r => r.date >= from)
-      .map(r => ({ x: App.util.parseDate(r.date).getTime(), y: metric === 'lbm' ? round1(App.nutrition.leanMass(r)) : r[metric] }))
-      .filter(p => p.y !== null && p.y !== undefined);
+    const valOf = r => metric === 'lbm' ? round1(App.nutrition.leanMass(r)) : r[metric];
+    let chartEl, summary = null;
 
-    root.appendChild(card('推移',
-      chips(metricOptions, [metric], ids => { metric = ids[0]; App.render(); }),
-      el('div', { style: 'margin:8px 0' },
+    if (view === 'trend') {
+      const from = period ? App.util.addDays(App.util.today(), -period) : '0000-00-00';
+      const pts = st.state.body
+        .filter(r => r.date >= from)
+        .map(r => ({ x: App.util.parseDate(r.date).getTime(), y: valOf(r), info: recordInfo(r) }))
+        .filter(p => p.y !== null && p.y !== undefined);
+      chartEl = App.ui.chart({ series: [{ name: def.label, slot: 1, points: pts }], xMode: 'time', unit: def.unit, label: def.label + 'の推移' });
+      if (pts.length >= 2) summary = def.label + '：' + pts[0].y + ' → ' + pts[pts.length - 1].y + ' ' + def.unit +
+        '（' + signed(round1(pts[pts.length - 1].y - pts[0].y)) + '）';
+    } else {
+      // 年ごとの比較：月ごとの平均を年別の線で重ねる（直近5年）
+      const byYear = {};
+      for (const r of st.state.body) {
+        const y = valOf(r);
+        if (y === null || y === undefined) continue;
+        const [yy, mm] = r.date.split('-').map(Number);
+        const ym = (byYear[yy] = byYear[yy] || {});
+        (ym[mm] = ym[mm] || []).push(y);
+      }
+      const years = Object.keys(byYear).map(Number).sort().slice(-5);
+      const series = years.map((yy, i) => ({
+        name: yy + '年', slot: i + 1,
+        points: Object.keys(byYear[yy]).map(Number).sort((a, b) => a - b).map(mm => {
+          const vals = byYear[yy][mm];
+          const avg = round1(vals.reduce((a, b) => a + b, 0) / vals.length);
+          return {
+            x: mm, y: avg,
+            info: [yy + '年' + mm + '月の' + def.label, '平均 ' + avg + ' ' + def.unit + '（' + vals.length + '回測定）',
+              vals.length > 1 ? '最小 ' + Math.min(...vals) + ' / 最大 ' + Math.max(...vals) + ' ' + def.unit : null].filter(Boolean),
+          };
+        }),
+      }));
+      chartEl = App.ui.chart({ series, xMode: 'month', unit: def.unit, label: def.label + 'の年ごとの比較' });
+      if (years.length < 2) summary = '記録が2年分以上になると、同じ月どうしで比べられます。';
+    }
+
+    root.appendChild(card('グラフ',
+      chips([{ id: 'trend', label: '推移' }, { id: 'year', label: '年ごとの比較（同じ月）' }], [view], ids => { view = ids[0]; App.render(); }),
+      el('div', { style: 'margin:8px 0' }, chips(metricOptions, [metric], ids => { metric = ids[0]; App.render(); })),
+      view === 'trend' ? el('div', { style: 'margin:8px 0' },
         chips([{ id: 30, label: '1か月' }, { id: 90, label: '3か月' }, { id: 365, label: '1年' }, { id: 0, label: '全部' }],
           [period], ids => { period = ids[0]; App.render(); })
-      ),
-      App.ui.lineChart(pts, { unit: def.unit }),
-      pts.length >= 2 ? el('div', { class: 'small muted center' },
-        def.label + '：' + pts[0].y + ' → ' + pts[pts.length - 1].y + ' ' + def.unit +
-        '（' + signed(round1(pts[pts.length - 1].y - pts[0].y)) + '）') : null
+      ) : null,
+      chartEl,
+      summary ? el('div', { class: 'small muted center', style: 'margin-top:6px' }, summary) : null
     ));
 
     // 一覧

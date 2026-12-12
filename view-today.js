@@ -29,11 +29,8 @@ App.views.today = (function () {
       chips(App.PRACTICE_TYPES, day.types, ids => { st.setDay(dk, { types: ids }); rerender(); },
         { multi: true, exclusive: 'off', fallback: 'off' }),
       el('div', { class: 'grid2', style: 'margin-top:10px' },
-        App.ui.field('練習開始', el('input', {
-          type: 'time', value: day.start || '',
-          disabled: day.types.length === 1 && day.types[0] === 'off',
-          onchange: e => { st.setDay(dk, { start: e.target.value }); rerender(); },
-        })),
+        App.ui.field('練習開始', App.util.timeInput(day.start, day.types.length === 1 && day.types[0] === 'off',
+          t => { st.setDay(dk, { start: t }); rerender(); })),
         App.ui.field('最高気温（℃）', el('div', { class: 'row', style: 'flex-wrap:nowrap' },
           el('input', {
             type: 'number', step: 1, value: day.temp == null ? '' : day.temp, placeholder: '--',

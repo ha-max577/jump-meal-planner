@@ -1,5 +1,6 @@
 // ルーティング
 (function () {
+  App.VERSION = '2026-12-12b'; // 更新したら変える（設定画面に表示）
   const TABS = ['today', 'consult', 'record', 'shop', 'settings', 'recipes'];
   const TAB_OF = { recipes: 'consult' }; // タブバーで光らせるタブ
 
@@ -33,6 +34,18 @@
 
   // スマホでホーム画面に追加・オフライン利用するための登録（https のときだけ）
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW登録失敗', e));
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    // 新しい版に切り替わったら1回だけ読み込み直す
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      reg.update();
+      // アプリに戻ってきたときも更新を確認
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update(); });
+    }).catch(e => console.warn('SW登録失敗', e));
   }
 })();

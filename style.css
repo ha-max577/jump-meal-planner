@@ -14,6 +14,8 @@
   --p: #d6336c;
   --f: #e8a317;
   --c: #2f80ed;
+  /* グラフの系列色（年ごと）：固定順 */
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -29,6 +31,7 @@
     --ng: #f0a14a;
     --ng-soft: #3a2a15;
     --danger: #ff6b6b;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
   }
 }
 
@@ -161,14 +164,30 @@ ul.points li { margin-bottom: 6px; }
 .chart svg { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .axis { fill: var(--muted); font-size: 11px; }
-.chart .lineP { fill: none; stroke: var(--accent); stroke-width: 2.5; }
-.chart .dot { fill: var(--accent); }
+.chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { stroke: var(--card); stroke-width: 2; }
+.chart .hit { fill: transparent; cursor: pointer; }
+.chart .sel { fill: none; stroke-width: 2.5; pointer-events: none; }
+.chart .s1 { stroke: var(--s1); } .chart .dot.s1, .sw.s1 { fill: var(--s1); background: var(--s1); }
+.chart .s2 { stroke: var(--s2); } .chart .dot.s2, .sw.s2 { fill: var(--s2); background: var(--s2); }
+.chart .s3 { stroke: var(--s3); } .chart .dot.s3, .sw.s3 { fill: var(--s3); background: var(--s3); }
+.chart .s4 { stroke: var(--s4); } .chart .dot.s4, .sw.s4 { fill: var(--s4); background: var(--s4); }
+.chart .s5 { stroke: var(--s5); } .chart .dot.s5, .sw.s5 { fill: var(--s5); background: var(--s5); }
+.chart .dot.s1, .chart .dot.s2, .chart .dot.s3, .chart .dot.s4, .chart .dot.s5 { stroke: var(--card); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.legend .lg { display: inline-flex; align-items: center; gap: 4px; }
+.legend .sw { display: inline-block; width: 12px; height: 4px; border-radius: 2px; }
+.chart-info { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 13px; color: var(--muted); margin-top: 6px; min-height: 36px; }
+.chart-info .ci-head { color: var(--text); font-weight: 700; }
+.chart-info .ci-row { color: var(--text); }
+textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); resize: vertical; }
+.field-note { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; font-size: 13px; }
 
 .weekday { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .weekday:last-child { border-bottom: none; }
 .weekday .wd { font-weight: 700; width: 24px; }
-.weekday input[type=time] { width: 120px; }
+.weekday input[type=time], .weekday input[type=text] { width: 120px; }
 
 .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; }
 .kv .k { color: var(--muted); }

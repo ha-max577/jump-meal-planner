@@ -8,11 +8,12 @@ App.views.consult = (function () {
     text: '', addText: '', mode: 'any', terms: [], excl: [], unknown: '',
     light: false, hearty: false, quick: false,
     seed: 1, avoid: [], cands: null, ctx: null, shown: [], open: null,
+    aiOpen: false, aiMsg: '', aiShow: false,
     logItems: [], logQuery: '', logText: '', logMsg: '',
   };
 
   function resetConsult() {
-    Object.assign(ui, { text: '', addText: '', mode: 'any', terms: [], excl: [], unknown: '', light: false, hearty: false, quick: false, seed: 1, avoid: [], cands: null, ctx: null, shown: [], open: null });
+    Object.assign(ui, { text: '', addText: '', mode: 'any', terms: [], excl: [], unknown: '', light: false, hearty: false, quick: false, seed: 1, avoid: [], cands: null, ctx: null, shown: [], open: null, aiOpen: false, aiMsg: '', aiShow: false });
   }
 
   function render(root) {
@@ -127,6 +128,8 @@ App.views.consult = (function () {
       condChips(dk, slot)
     ));
 
+    root.appendChild(aiCard(dk, slot, S));
+
     if (!ui.cands) return;
 
     if (!ui.cands.length) {
@@ -146,6 +149,99 @@ App.views.consult = (function () {
       el('div', { class: 'row', style: 'margin-top:10px; flex-wrap:nowrap' }, addInput,
         el('button', { onclick: () => { applyText(addInput.value, false); ui.addText = ''; run(dk, slot, false); App.render(); } }, '反映'))
     ));
+  }
+
+  // ================= AIに相談（無料版のチャットへ質問文を渡す） =================
+  const AI_SITES = [
+    { id: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com/' },
+    { id: 'gemini', label: 'Gemini', url: 'https://gemini.google.com/app' },
+    { id: 'claude', label: 'Claude', url: 'https://claude.ai/new' },
+  ];
+
+  function buildPrompt(dk, slot, S) {
+    const s = App.store.state.settings;
+    const T = S.T, day = T.day;
+    const types = day.types.map(id => App.PRACTICE_TYPES.find(t => t.id === id).label).join('・');
+    const eaten = S.slots.filter(x => x.logged).map(x => x.label + '：' + x.logged.items.map(i => i.name + (i.qty !== 1 ? '×' + i.qty : '')).join('、'));
+    if (S.extra) eaten.push('間食：' + S.extra.items.map(i => i.name).join('、'));
+    const mode = { any: '自炊・外食どちらでも', home: '自炊', out: '外食・コンビニ' }[ui.mode];
+    const req = [ui.text, ui.excl.length ? ui.excl.join('・') + 'は使わない' : '', ui.light ? '軽め' : '', ui.hearty ? 'がっつり' : '', ui.quick ? '時短' : '']
+      .filter(Boolean).join('／');
+    const L = [];
+    L.push('あなたはスポーツ栄養に詳しい管理栄養士です。陸上競技の三段跳の選手（自分）の「' + slot.label + '」の献立を相談させてください。');
+    L.push('');
+    L.push('【この食事の目安】' + slot.target[0] + 'kcal／たんぱく質' + slot.target[1] + 'g・脂質' + slot.target[2] + 'g・炭水化物' + slot.target[3] + 'g');
+    L.push('【1日の目標】' + T.kcal + 'kcal（' + T.phase.label + '・' + T.policy.label + '）／体重' + T.vals.weight + 'kg');
+    L.push('【今日の練習】' + types + (day.start ? '（' + day.start + '開始）' : '') + '／疲労感 ' + day.fatigue + '（1元気〜5かなり疲れた）' +
+      (day.temp != null ? '／最高気温 ' + day.temp + '℃' : ''));
+    L.push('【今日ここまでに食べたもの】' + (eaten.length ? eaten.join('／') : 'まだなし') +
+      (S.vegDeficit > 0.5 ? '（野菜が少なめなので補いたい）' : ''));
+    L.push('【食事の形】' + mode + '。自炊の場合はフライパン・鍋・電子レンジ・炊飯器のみ。1食600円程度まで。');
+    L.push('【食べられる野菜】' + s.vegOk.join('、'));
+    L.push('【苦手な野菜】' + s.vegNg.join('、') + '（' + App.VEG_CHALLENGE.find(c => c.v === s.vegChallenge).desc + '）');
+    L.push('【要望】' + (req || '特になし'));
+    L.push('');
+    L.push('お願い：');
+    L.push('・献立を2〜3案、それぞれ料理の組み合わせ・おおよその量・簡単な作り方（または買う物）・選んだ理由を書いてください。');
+    L.push('・三段跳の着地衝撃に備えた骨・腱のケア（カルシウム、ビタミンD、ビタミンC＋コラーゲン）も意識してください。');
+    L.push('・最後に、各案の料理を次の形式で1行ずつ書いてください（アプリに貼り付けて記録します）。');
+    L.push('【記録用】');
+    L.push('料理名 | kcal | たんぱく質g | 脂質g | 炭水化物g');
+    return L.join('\n');
+  }
+
+  function aiCard(dk, slot, S) {
+    const open = site => {
+      const text = buildPrompt(dk, slot, S);
+      // スマホではコピーを先に（タップ直後でないとコピーが許可されないため）
+      copyText(text, () => {
+        ui.aiMsg = '質問文をコピーしました。' + site.label + 'の入力欄に貼り付けて送信してください。';
+        App.render();
+      }, () => {
+        ui.aiMsg = 'コピーできませんでした。下の質問文を長押しでコピーしてください。';
+        ui.aiShow = true; App.render();
+      });
+      const win = window.open(site.url, '_blank');
+      if (!win) ui.aiMsg = (ui.aiMsg || '') + '（' + site.label + 'が開かない場合は、ブラウザで ' + site.url + ' を開いてください）';
+    };
+    return el('section', { class: 'card' },
+      el('details', { open: ui.aiOpen, ontoggle: e => { ui.aiOpen = e.target.open; } },
+        el('summary', null, el('b', null, '🤖 AIに相談（無料）')),
+        el('div', { class: 'small muted', style: 'margin:8px 0' },
+          '今日の目標・食べた分・練習・苦手な野菜・上の要望をまとめた質問文をコピーして、AIの無料版を開きます。貼り付けて送信してください。AIの回答の最後の【記録用】の行は、「✏️ 記録」の「AIの回答を貼り付け」で記録できます。'),
+        el('div', { class: 'row' }, AI_SITES.map(site => el('button', { onclick: () => open(site) }, site.label + 'で相談'))),
+        ui.aiMsg ? el('div', { class: 'small', style: 'color:var(--ok); margin-top:6px' }, ui.aiMsg) : null,
+        el('details', { style: 'margin-top:8px', open: ui.aiShow },
+          el('summary', { class: 'small' }, '質問文を見る'),
+          el('textarea', { readonly: true, rows: 10, style: 'margin-top:6px; font-size:12px' }, buildPrompt(dk, slot, S))))
+    );
+  }
+
+  function copyText(text, ok, ng) {
+    const fallback = () => {
+      const ta = el('textarea', { style: 'position:fixed; left:-9999px' }, text);
+      document.body.appendChild(ta); ta.select();
+      let done = false;
+      try { done = document.execCommand('copy'); } catch (e) { done = false; }
+      ta.remove();
+      done ? ok() : ng();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback);
+    else fallback();
+  }
+
+  // AIの回答から「料理名 | kcal | P | F | C」の行を読み取る
+  function parseAiAnswer(text) {
+    const items = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.replace(/^[\s・\-*>#]+/, '').replace(/[＿]/g, '');
+      const cells = line.split(/[|｜]/).map(c => c.trim()).filter(c => c !== '');
+      if (cells.length < 5) continue;
+      const nums = cells.slice(1, 5).map(c => parseFloat(c.replace(/[^\d.]/g, '')));
+      if (nums.some(n => isNaN(n)) || !cells[0] || /料理名/.test(cells[0])) continue;
+      items.push({ src: 'c', id: 'ai' + Date.now() + items.length, name: cells[0], c: 'その他', n: nums.map(n => Math.round(n)), qty: 1, cost: 0, t: 0, veg: 0 });
+    }
+    return items;
   }
 
   function reqInput() {
@@ -270,6 +366,9 @@ App.views.consult = (function () {
         el('span', null, r.name, el('span', { class: 'small muted' }, '　' + (r.shop || '自炊') + '・' + r.n[0] + 'kcal')),
         el('button', { class: 'link', onclick: () => { ui.logItems.push(P.snapshot(r, 1)); App.render(); } }, '＋追加')))) : null,
       el('details', { style: 'margin-top:10px' },
+        el('summary', { class: 'small' }, '🤖 AIの回答を貼り付け'),
+        aiPasteForm()),
+      el('details', { style: 'margin-top:10px' },
         el('summary', { class: 'small' }, '一覧にないものを入力'),
         customForm())
     ));
@@ -291,6 +390,18 @@ App.views.consult = (function () {
         onclick: () => { P.logMeal(dk, slot.id, ui.logItems); ui.active = null; App.render(); window.scrollTo(0, 0); },
       }, '記録する')
     ));
+  }
+
+  function aiPasteForm() {
+    const ta = el('textarea', { rows: 6, placeholder: 'AIの回答をそのまま貼り付け（【記録用】の「料理名 | kcal | たんぱく質 | 脂質 | 炭水化物」の行を読み取ります）。食べた案の行だけ残すと確実です。' });
+    return el('div', { style: 'margin-top:8px' }, ta,
+      el('button', { style: 'margin-top:6px', onclick: () => {
+        const items = parseAiAnswer(ta.value);
+        if (!items.length) { alert('「料理名 | kcal | たんぱく質 | 脂質 | 炭水化物」の形の行が見つかりませんでした'); return; }
+        ui.logItems = ui.logItems.concat(items);
+        ui.logMsg = items.length + '品を読み取りました。食べなかったものは×で外してください。';
+        App.render();
+      } }, '読み取る'));
   }
 
   function customForm() {

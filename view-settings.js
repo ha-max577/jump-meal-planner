@@ -52,10 +52,7 @@ App.views.settings = (function () {
         return el('div', { class: 'weekday' },
           el('div', { class: 'row', style: 'margin-bottom:6px' },
             el('span', { class: 'wd' }, App.WEEKDAYS[wd]),
-            el('input', {
-              type: 'time', value: w.start, disabled: isOff,
-              onchange: e => { w.start = e.target.value; save(); },
-            })
+            App.util.timeInput(w.start, isOff, t => { w.start = t; save(); })
           ),
           chips(App.PRACTICE_TYPES, w.types, ids => {
             w.types = ids;
@@ -120,6 +117,10 @@ App.views.settings = (function () {
         }, 'すべて初期化')
       )
     ));
+
+    root.appendChild(el('div', { class: 'small muted center', style: 'margin:4px 0 16px' },
+      'アプリの版：' + App.VERSION + '　',
+      el('button', { class: 'link small', onclick: () => location.reload() }, '最新版を読み込む')));
   }
 
   return { render, title: '設定' };
