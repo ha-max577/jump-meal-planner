@@ -1,6 +1,6 @@
 // ルーティング
 (function () {
-  App.VERSION = '2026-12-13b'; // 更新したら変える（設定画面に表示）
+  App.VERSION = '2026-12-13c'; // 更新したら変える（設定画面に表示）
   const TABS = ['today', 'consult', 'record', 'shop', 'settings', 'recipes', 'add'];
   const TAB_OF = { recipes: 'consult', add: 'consult' }; // タブバーで光らせるタブ
   App.my.init(); // マイレシピをレシピ一覧に合流
@@ -31,8 +31,35 @@
     App._lastTab = tab;
   };
 
-  window.addEventListener('hashchange', App.render);
+  window.addEventListener('hashchange', () => {
+    const v = document.getElementById('view');
+    if (App._slide) { v.classList.remove('slide-l', 'slide-r'); void v.offsetWidth; v.classList.add(App._slide); App._slide = null; }
+    App.render();
+  });
   App.render();
+
+  // ===== 左右スワイプでタブを移動 =====
+  const ORDER = ['today', 'consult', 'record', 'shop', 'settings'];
+  let sx = 0, sy = 0, st = 0, tracking = false;
+  const ignore = el => el.closest('input, textarea, select, .tbl-wrap, .chart, .no-swipe');
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || ignore(e.target)) { tracking = false; return; }
+    tracking = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!tracking) return;
+    tracking = false;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    // 横に60px以上・縦の動きより十分大きい・素早い操作だけをスワイプとみなす
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - st > 600) return;
+    const cur = TAB_OF[current()] || current();
+    const i = ORDER.indexOf(cur);
+    const next = dx < 0 ? i + 1 : i - 1;
+    if (next < 0 || next >= ORDER.length) return;
+    App._slide = dx < 0 ? 'slide-l' : 'slide-r';
+    location.hash = '#' + ORDER[next];
+  }, { passive: true });
 
   // スマホでホーム画面に追加・オフライン利用するための登録（https のときだけ）
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
