@@ -1,5 +1,5 @@
 // サービスワーカー：オンライン時は最新のファイルを取得し、オフライン時は保存しておいたファイルで動かす
-const CACHE = 'jump-meal-v14';
+const CACHE = 'jump-meal-v15';
 const FILES = [
   './', './index.html', './manifest.json', './style.css',
   './data.js', './store.js', './nutrition.js',
@@ -7,7 +7,7 @@ const FILES = [
   './outside.js', './outside2.js', './ui.js', './planner.js', './ai.js', './myrecipes.js', './app.js',
   './view-today.js', './view-record.js', './view-settings.js', './view-placeholder.js',
   './view-recipes.js', './view-consult.js', './view-shop.js',
-  './icon-192.png', './icon-512.png', './apple-touch-icon.png',
+  './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png',
 ];
 
 self.addEventListener('install', e => {
